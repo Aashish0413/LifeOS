@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="80" viewBox="0 0 320 80" fill="none">
+<defs>
+<linearGradient id="skyV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0F8F3"/><stop offset="1" stop-color="#D9EFE2"/></linearGradient>
+<linearGradient id="skyWarm" x1="0" y1="0" x2="0.2" y2="1"><stop offset="0" stop-color="#F7FBF8"/><stop offset="0.55" stop-color="#E1F3E9"/><stop offset="1" stop-color="#C8E9D8"/></linearGradient>
+<linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D3ECDF"/><stop offset="1" stop-color="#A8D8C1"/></linearGradient>
+<linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9CCFB8"/><stop offset="1" stop-color="#57B690"/></linearGradient>
+<linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0D9568"/><stop offset="1" stop-color="#064E3B"/></linearGradient>
+<linearGradient id="forest" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#0D9568"/><stop offset="0.6" stop-color="#075B43"/><stop offset="1" stop-color="#064E3B"/></linearGradient>
+<linearGradient id="leafGrad" x1="0" y1="0" x2="0.7" y2="1"><stop offset="0" stop-color="#1AA677"/><stop offset="0.55" stop-color="#0D9568"/><stop offset="1" stop-color="#064E3B"/></linearGradient>
+<linearGradient id="leafSage" x1="0" y1="0" x2="0.8" y2="1"><stop offset="0" stop-color="#C6E9D8"/><stop offset="1" stop-color="#76C3A2"/></linearGradient>
+<linearGradient id="leafBright" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9CCFB8"/><stop offset="1" stop-color="#0D9568"/></linearGradient>
+<linearGradient id="whiteCard" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#F0F8F3"/></linearGradient>
+<linearGradient id="paperGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E8F5EE"/></linearGradient>
+<linearGradient id="potGrad" x1="0" y1="0" x2="1" y2="0.3"><stop offset="0" stop-color="#FFFFFF"/><stop offset="0.55" stop-color="#E1F3E9"/><stop offset="1" stop-color="#B7DFCB"/></linearGradient>
+<linearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#F3FAF6"/><stop offset="0.5" stop-color="#BFE3D1"/><stop offset="1" stop-color="#7CC5A4"/></linearGradient>
+<linearGradient id="mintFadeL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#F0F8F3" stop-opacity="0.95"/><stop offset="1" stop-color="#F0F8F3" stop-opacity="0"/></linearGradient>
+<linearGradient id="mintFadeR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#F0F8F3" stop-opacity="0.95"/><stop offset="1" stop-color="#F0F8F3" stop-opacity="0"/></linearGradient>
+<radialGradient id="mintHalo"><stop offset="0" stop-color="#E1F3E9" stop-opacity="0.95"/><stop offset="0.72" stop-color="#E6F5EC" stop-opacity="0.55"/><stop offset="1" stop-color="#F0F8F3" stop-opacity="0"/></radialGradient>
+<radialGradient id="sunGlow"><stop offset="0" stop-color="#F7F6E3" stop-opacity="0.95"/><stop offset="0.45" stop-color="#E6F4DF" stop-opacity="0.5"/><stop offset="1" stop-color="#E1F3E9" stop-opacity="0"/></radialGradient>
+<radialGradient id="shadowRad"><stop offset="0" stop-color="#064E3B" stop-opacity="0.22"/><stop offset="0.55" stop-color="#064E3B" stop-opacity="0.09"/><stop offset="1" stop-color="#064E3B" stop-opacity="0"/></radialGradient>
+<radialGradient id="softGlow"><stop offset="0" stop-color="#9CCFB8" stop-opacity="0.35"/><stop offset="1" stop-color="#9CCFB8" stop-opacity="0"/></radialGradient>
+<filter id="softShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#064E3B" flood-opacity="0.12"/></filter>
+<filter id="cardShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#064E3B" flood-opacity="0.12"/></filter>
+<filter id="smallShadow" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="5" stdDeviation="6" flood-color="#064E3B" flood-opacity="0.14"/></filter>
+<filter id="blurGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="20"/></filter>
+</defs>
+<g filter="url(#smallShadow)"><circle cx="40" cy="40" r="31" fill="#E1F3E9"/></g><g transform="translate(13 13) scale(0.9)">
+<path d="M 10 50 C 8 26 26 9 52 9 C 52 35 36 52 10 50 Z" fill="url(#forest)"/>
+<path d="M 10 50 C 8 26 26 9 52 9 C 34 18 20 32 10 50 Z" fill="#FFFFFF" opacity="0.14"/>
+<path d="M 14 46 C 24 37 34 27 46 15" stroke="#BFE3D1" stroke-width="3.3" stroke-linecap="round" opacity="0.92"/>
+<path d="M 24 36 C 23 27 28 21 35 19" stroke="#BFE3D1" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+<path d="M 34 27 C 34 21 38 17 44 16" stroke="#BFE3D1" stroke-width="1.9" stroke-linecap="round" opacity="0.65"/>
+</g><text x="90" y="54" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="-1.2" fill="url(#forest)">LifeOS</text>
+</svg>

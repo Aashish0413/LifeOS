@@ -1,0 +1,30 @@
+import { Router } from 'express';
+import { authRoutes } from './authRoutes.js';
+import { userRoutes } from './userRoutes.js';
+import { dashboardRoutes } from './dashboardRoutes.js';
+import { scheduleRoutes } from './scheduleRoutes.js';
+import { taskRoutes } from './taskRoutes.js';
+import { routineRoutes } from './routineRoutes.js';
+import { goalRoutes } from './goalRoutes.js';
+import { noteRoutes } from './noteRoutes.js';
+import { financeRoutes } from './financeRoutes.js';
+import { analyticsRoutes } from './analyticsRoutes.js';
+import { notificationRoutes } from './notificationRoutes.js';
+import { settingsRoutes } from './settingsRoutes.js';
+import { uploadRoutes } from './uploadRoutes.js';
+
+export const apiRoutes = Router();
+
+apiRoutes.use('/auth', authRoutes);
+apiRoutes.use('/users', userRoutes);
+apiRoutes.use('/dashboard', dashboardRoutes);
+apiRoutes.use('/schedule', scheduleRoutes);
+apiRoutes.use('/tasks', taskRoutes);
+apiRoutes.use('/routines', routineRoutes);
+apiRoutes.use('/goals', goalRoutes);
+apiRoutes.use('/notes', noteRoutes);
+apiRoutes.use('/finance', financeRoutes);
+apiRoutes.use('/analytics', analyticsRoutes);
+apiRoutes.use('/notifications', notificationRoutes);
+apiRoutes.use('/settings', settingsRoutes);
+apiRoutes.use('/uploads', uploadRoutes);

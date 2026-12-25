@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { createBrowserRouter, Navigate } from 'react-router-dom'
+import { createBrowserRouter, Navigate, isRouteErrorResponse, useRouteError } from 'react-router-dom'
 import { MainLayout } from '../components/layout/MainLayout'
 import { AuthLayout } from '../components/layout/AuthLayout'
 import { ProtectedRoute, PublicRoute } from './ProtectedRoute'
@@ -20,8 +20,24 @@ import { SettingsPage } from '../pages/settings/SettingsPage'
 const protect = (node: ReactNode) => <ProtectedRoute>{node}</ProtectedRoute>
 const publicOnly = (node: ReactNode) => <PublicRoute>{node}</PublicRoute>
 
+function RouteError() {
+  const error = useRouteError()
+  const message = isRouteErrorResponse(error)
+    ? `${error.status} ${error.statusText}`
+    : error instanceof Error ? error.message : 'Something went wrong.'
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-4 bg-[#F6F9F7] px-6 text-center">
+      <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#E1F3E9] text-xl font-extrabold text-[#075B43]">!</div>
+      <h1 className="text-xl font-extrabold tracking-tight text-[var(--ink)]">Something went wrong</h1>
+      <p className="max-w-md text-sm text-[var(--muted)]">{message}</p>
+      <button onClick={() => window.location.href = '/dashboard'} className="rounded-xl bg-[#075B43] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#064A36]">Back to Dashboard</button>
+    </div>
+  )
+}
+
 export const router = createBrowserRouter([
   {
+    errorElement: <RouteError />,
     element: <MainLayout />,
     children: [
       { path: '/', element: <Navigate to="/dashboard" replace /> },

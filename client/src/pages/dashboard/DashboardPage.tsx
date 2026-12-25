@@ -46,10 +46,7 @@ export function DashboardPage() {
 
   const filteredTasks = useMemo(() => (data?.tasks ?? []).filter((t) => t.status === taskTab), [data, taskTab])
 
-  const todayLabel = useMemo(() => {
-    const d = data ? parseISO(data.greeting.dateLabel.replace(/^(\w+), /, '')) : new Date()
-    return format(d, 'EEE, MMM d, yyyy')
-  }, [data])
+  const todayLabel = useMemo(() => format(new Date(), 'EEE, MMM d, yyyy'), [])
 
   const greeting = useMemo(() => {
     const h = new Date().getHours()

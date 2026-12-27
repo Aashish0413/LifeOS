@@ -15,6 +15,7 @@ if (fs.existsSync(localEnv)) {
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
+  DIRECT_URL: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(1).default('lifeos-dev-access-secret-change-in-production'),
   JWT_REFRESH_SECRET: z.string().min(1).default('lifeos-dev-refresh-secret-change-in-production'),
   PORT: z.coerce.number().int().positive().default(8000),

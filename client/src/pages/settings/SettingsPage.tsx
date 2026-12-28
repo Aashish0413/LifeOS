@@ -59,7 +59,7 @@ export function SettingsPage() {
       <div className="grid gap-4 xl:grid-cols-12">
         <Card className="xl:col-span-3 p-3">
           <div className="mb-4 flex items-center gap-3 rounded-xl bg-[var(--surface-subtle)] p-3">
-            <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E1F3E9] text-sm font-bold text-[#075B43]">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" /> : (profile?.fullName || user?.profile?.fullName || 'U').slice(0,1).toUpperCase()}</span>
+            <span className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E1F3E9] text-sm font-bold text-[#075B43]">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (profile?.fullName || user?.profile?.fullName || 'U').slice(0,1).toUpperCase()}</span>
             <div className="min-w-0"><p className="truncate text-sm font-bold">{profile?.fullName || user?.profile?.fullName}</p><p className="truncate text-[11px] text-[var(--muted)]">{user?.email}</p></div>
           </div>
           <nav className="space-y-1">
@@ -74,7 +74,7 @@ export function SettingsPage() {
               <h2 className="section-title">Profile Information</h2>
               <p className="section-subtitle mb-5">Update your personal details.</p>
               <div className="mb-5 flex items-center gap-4">
-                <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E1F3E9] text-2xl font-bold text-[#075B43]">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" className="h-full w-full object-cover" /> : (profile?.fullName || 'U').slice(0,1).toUpperCase()}</span>
+                <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full bg-[#E1F3E9] text-2xl font-bold text-[#075B43]">{profile?.avatarUrl ? <img src={profile.avatarUrl} alt="" width={80} height={80} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : (profile?.fullName || 'U').slice(0,1).toUpperCase()}</span>
                 <div>
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-xs font-semibold hover:bg-[var(--surface-subtle)]"><Camera size={14}/> Change photo<input type="file" accept="image/*" className="hidden" onChange={(e)=>onAvatar(e.target.files?.[0])} /></label>
                   <p className="mt-1 text-[11px] text-[var(--muted)]">PNG/JPG, max 5MB.</p>

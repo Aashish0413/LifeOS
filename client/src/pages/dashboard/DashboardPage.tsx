@@ -181,7 +181,7 @@ export function DashboardPage() {
             </button>
             <button onClick={() => navigate('/settings')} className="flex items-center gap-2.5 rounded-xl border border-[var(--border)] bg-white/85 py-1.5 pl-1.5 pr-3.5 shadow-sm hover:bg-white">
               <span className="grid h-8 w-8 place-items-center overflow-hidden rounded-full bg-[#E1F3E9] text-xs font-bold text-[#075B43]">
-                {data.profilePreview.avatarUrl ? <img src={data.profilePreview.avatarUrl} alt="" className="h-full w-full object-cover" /> : firstName[0]?.toUpperCase()}
+                {data.profilePreview.avatarUrl ? <img src={data.profilePreview.avatarUrl} alt="" width={64} height={64} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : firstName[0]?.toUpperCase()}
               </span>
               <span className="text-left text-xs font-semibold">{firstName}</span>
             </button>
@@ -273,7 +273,7 @@ export function DashboardPage() {
             ))}
           </div>
           <div className="relative mt-4 overflow-hidden rounded-xl bg-[#F0F8F3] p-3">
-            <img src="/assets/dashboard/dashboard-growth.png" alt="" className="pointer-events-none absolute -bottom-6 -right-4 h-24 w-24 object-contain opacity-80" />
+            <img src="/assets/dashboard/dashboard-growth.png" alt="" width={96} height={96} loading="lazy" decoding="async" className="pointer-events-none absolute -bottom-6 -right-4 h-24 w-24 object-contain opacity-80" />
             <p className="relative text-[11px] font-bold text-[#075B43]">Small steps, every day.</p>
             <p className="relative mt-0.5 text-[10px] text-[#4B7060]">Consistency beats intensity.</p>
           </div>
@@ -470,7 +470,7 @@ export function DashboardPage() {
             action={<Link to="/settings" className="text-xs font-semibold text-[#0D9568] hover:underline">Update Profile</Link>} />
           <div className="flex flex-col items-center text-center">
             <div className="grid h-16 w-16 place-items-center overflow-hidden rounded-2xl bg-[#E1F3E9] text-xl font-extrabold text-[#075B43]">
-              {data.profilePreview.avatarUrl ? <img src={data.profilePreview.avatarUrl} alt="" className="h-full w-full object-cover" /> : firstName[0]?.toUpperCase()}
+              {data.profilePreview.avatarUrl ? <img src={data.profilePreview.avatarUrl} alt="" width={64} height={64} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : firstName[0]?.toUpperCase()}
             </div>
             <p className="mt-3 text-[15px] font-bold">{data.profilePreview.fullName}</p>
             <p className="text-xs text-[var(--muted)]">{data.profilePreview.email}</p>

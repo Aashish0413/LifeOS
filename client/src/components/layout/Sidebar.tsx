@@ -89,7 +89,7 @@ export function Sidebar() {
         {(!collapsed || mobileOpen) && (
           <div className="px-3 pb-3">
             <div className="relative overflow-hidden rounded-2xl bg-[#E1F3E9] p-3.5 text-[#064E3B]">
-              <img src="/assets/dashboard/dashboard-plant.png" alt="" className="pointer-events-none absolute -bottom-3 -right-2 h-20 w-20 object-contain opacity-90" />
+              <img src="/assets/dashboard/dashboard-plant.png" alt="" width={80} height={80} loading="lazy" decoding="async" className="pointer-events-none absolute -bottom-3 -right-2 h-20 w-20 object-contain opacity-90" />
               <p className="relative text-[13px] font-extrabold leading-tight tracking-tight">Dream Big</p>
               <p className="relative text-[13px] font-extrabold leading-tight tracking-tight">Achieve More</p>
               <p className="relative mt-1.5 text-[10px] font-medium text-[#0D9568]">Focus. Plan. Achieve.</p>

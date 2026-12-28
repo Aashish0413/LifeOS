@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import type { User } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { env } from '../config/env.js';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
@@ -84,12 +84,15 @@ export interface SessionMeta {
 export interface TokenBundle {
   accessToken: string;
   refreshToken: string;
-  user: Pick<User, 'id' | 'email' | 'role'>;
+  user: Prisma.UserGetPayload<{
+    select: { id: true; email: true; role: true; profile: true; setting: true };
+  }>;
 }
 
 export async function createSession(
   userId: string,
   email: string,
+  _role: string,
   longLived = false,
   meta: SessionMeta = {},
 ): Promise<TokenBundle> {
@@ -97,7 +100,7 @@ export async function createSession(
   const refreshToken = signRefreshToken(userId);
   const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-  await prisma.session.create({
+  const session = await prisma.session.create({
     data: {
       userId,
       refreshTokenHash: hashToken(refreshToken),
@@ -105,14 +108,14 @@ export async function createSession(
       userAgent: meta.userAgent ?? null,
       ipAddress: meta.ipAddress ?? null,
     },
+    select: {
+      user: {
+        select: { id: true, email: true, role: true, profile: true, setting: true },
+      },
+    },
   });
 
-  const user = await prisma.user.findUniqueOrThrow({
-    where: { id: userId },
-    select: { id: true, email: true, role: true },
-  });
-
-  return { accessToken, refreshToken, user };
+  return { accessToken, refreshToken, user: session.user };
 }
 
 export async function rotateRefreshToken(
@@ -140,5 +143,5 @@ export async function rotateRefreshToken(
     data: { revokedAt: new Date() },
   });
 
-  return createSession(user.id, user.email, false, meta);
+  return createSession(user.id, user.email, user.role, false, meta);
 }

@@ -12,6 +12,7 @@ import { analyticsRoutes } from './analyticsRoutes.js';
 import { notificationRoutes } from './notificationRoutes.js';
 import { settingsRoutes } from './settingsRoutes.js';
 import { uploadRoutes } from './uploadRoutes.js';
+import { searchRoutes } from './searchRoutes.js';
 
 export const apiRoutes = Router();
 
@@ -28,3 +29,4 @@ apiRoutes.use('/analytics', analyticsRoutes);
 apiRoutes.use('/notifications', notificationRoutes);
 apiRoutes.use('/settings', settingsRoutes);
 apiRoutes.use('/uploads', uploadRoutes);
+apiRoutes.use('/search', searchRoutes);

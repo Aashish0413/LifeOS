@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Plus, Pencil, Trash2, Target, Flag, CheckCircle2, Calendar, TrendingUp } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
@@ -26,17 +26,40 @@ export function GoalsPage() {
   const [milestoneTitle, setMilestoneTitle] = useState('')
   const [filter, setFilter] = useState('')
 
-  const load = async () => { setLoading(true); setErr(null); try { const [g,s] = await Promise.all([goalApi.list({ status: filter || undefined }), goalApi.stats()]); setGoals(g); setStats(s) } catch(e){ setErr(errorMessage(e)) } finally { setLoading(false) } }
-  useEffect(()=>{ load() }, [filter])
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    setErr(null)
+    try { const [g,s] = await Promise.all([goalApi.list({ status: filter || undefined }), goalApi.stats()]); setGoals(g); setStats(s) }
+    catch(e){ if (!silent) setErr(errorMessage(e)) }
+    finally { if (!silent) setLoading(false) }
+  }, [filter])
+  useEffect(()=>{ void load() }, [load])
 
   const openCreate = () => { setEditing(null); setForm(empty); setModal(true) }
   const openEdit = (g: Goal) => { setEditing(g); setForm({ title:g.title, description:g.description ?? '', category:g.category, targetDate:g.targetDate?.slice(0,10) ?? '', targetValue:String(g.targetValue), currentValue:String(g.currentValue), priority:g.priority, status:g.status, color:g.color }); setModal(true) }
   const save = async (e: FormEvent) => { e.preventDefault(); setSaving(true); try { const payload = { title:form.title, description:form.description||null, category:form.category, targetDate:form.targetDate||null, targetValue:Number(form.targetValue), currentValue:Number(form.currentValue), priority:form.priority, status:form.status, color:form.color }; if (editing) { await goalApi.update(editing.id, payload); toast.success('Goal updated') } else { await goalApi.create(payload); toast.success('Goal created') } setModal(false); load() } catch(e){ toast.error(errorMessage(e)) } finally { setSaving(false) } }
   const remove = async () => { if (!deleteId) return; try { await goalApi.remove(deleteId); toast.success('Goal deleted'); setDeleteId(null); load() } catch(e){ toast.error(errorMessage(e)) } }
   const saveProgress = async (e: FormEvent) => { e.preventDefault(); if (!progressGoal) return; try { await goalApi.addProgress(progressGoal.id, Number(progressValue), 'Manual progress update'); toast.success('Progress updated'); setProgressGoal(null); load() } catch(e){ toast.error(errorMessage(e)) } }
-  const addMilestone = async (e: FormEvent) => { e.preventDefault(); if (!milestoneGoal || !milestoneTitle.trim()) return; try { await goalApi.addMilestone(milestoneGoal.id, milestoneTitle.trim()); toast.success('Milestone added'); setMilestoneTitle(''); load(); const refreshed = await goalApi.get(milestoneGoal.id); setMilestoneGoal(refreshed) } catch(e){ toast.error(errorMessage(e)) } }
-  const toggleMilestone = async (goalId: string, mid: string, isCompleted: boolean) => { try { await goalApi.updateMilestone(goalId, mid, { isCompleted: !isCompleted }); load(); if (milestoneGoal?.id===goalId) setMilestoneGoal(await goalApi.get(goalId)) } catch(e){ toast.error(errorMessage(e)) } }
-  const deleteMilestone = async (goalId: string, mid: string) => { try { await goalApi.deleteMilestone(goalId, mid); load(); if (milestoneGoal?.id===goalId) setMilestoneGoal(await goalApi.get(goalId)) } catch(e){ toast.error(errorMessage(e)) } }
+  const refreshMilestoneGoal = async (goalId: string) => {
+    const [, refreshed] = await Promise.all([load(true), goalApi.get(goalId)])
+    if (milestoneGoal?.id === goalId) setMilestoneGoal(refreshed)
+  }
+  const addMilestone = async (e: FormEvent) => { e.preventDefault(); if (!milestoneGoal || !milestoneTitle.trim()) return; try { await goalApi.addMilestone(milestoneGoal.id, milestoneTitle.trim()); toast.success('Milestone added'); setMilestoneTitle(''); await refreshMilestoneGoal(milestoneGoal.id) } catch(e){ toast.error(errorMessage(e)) } }
+  const toggleMilestone = async (goalId: string, mid: string, isCompleted: boolean) => {
+    const next = !isCompleted
+    const apply = (value: boolean) => {
+      setGoals((prev) => prev.map((g) => g.id === goalId
+        ? { ...g, milestones: (g.milestones ?? []).map((m) => m.id === mid ? { ...m, isCompleted: value } : m) }
+        : g))
+      setMilestoneGoal((prev) => prev && prev.id === goalId
+        ? { ...prev, milestones: (prev.milestones ?? []).map((m) => m.id === mid ? { ...m, isCompleted: value } : m) }
+        : prev)
+    }
+    apply(next)
+    try { await goalApi.updateMilestone(goalId, mid, { isCompleted: next }); await refreshMilestoneGoal(goalId) }
+    catch(e){ apply(isCompleted); toast.error(errorMessage(e)) }
+  }
+  const deleteMilestone = async (goalId: string, mid: string) => { try { await goalApi.deleteMilestone(goalId, mid); await refreshMilestoneGoal(goalId) } catch(e){ toast.error(errorMessage(e)) } }
 
   return (
     <div className="space-y-5">
@@ -53,10 +76,10 @@ export function GoalsPage() {
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <div className="flex gap-2">{['','ACTIVE','COMPLETED','PAUSED','ARCHIVED'].map((s)=> <button key={s} onClick={()=>setFilter(s)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${filter===s ? 'bg-[#075B43] text-white' : 'bg-white border border-[var(--border)] text-[var(--muted)]'}`}>{s || 'All'}</button>)}</div>
+        <div className="flex gap-2">{['','ACTIVE','COMPLETED','PAUSED','ARCHIVED'].map((s)=> <button key={s} onClick={()=>setFilter(s)} className={`rounded-full px-3 py-1.5 text-[13px] font-medium transition ${filter===s ? 'bg-[var(--accent)] text-white' : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--muted)] hover:text-[var(--ink)]'}`}>{s || 'All'}</button>)}</div>
       </div>
 
-      {loading && goals.length === 0 ? <LoadingState label="Loading goals..." /> : err && goals.length === 0 ? <ErrorState message={err} onRetry={load} /> : goals.length === 0 ? <EmptyState image="/assets/goals/goals-illustration.png" title="No goals yet" description="Set a goal and track your progress over time." action={<Button size="sm" onClick={openCreate}><Plus size={14}/> Add Goal</Button>} /> : (
+      {loading && goals.length === 0 ? <LoadingState label="Loading goals..." /> : err && goals.length === 0 ? <ErrorState message={err} onRetry={() => void load()} /> : goals.length === 0 ? <EmptyState image="/assets/goals/goals-illustration.png" title="No goals yet" description="Set a goal and track your progress over time." action={<Button size="sm" onClick={openCreate}><Plus size={14}/> Add Goal</Button>} /> : (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {goals.map((g) => {
             const percent = g.progressPercent ?? Math.min(100, Math.round((g.currentValue / Math.max(g.targetValue,1))*100))
@@ -123,6 +146,15 @@ export function GoalsPage() {
 
       <Modal open={!!milestoneGoal} onClose={()=>setMilestoneGoal(null)} title="Milestones" subtitle={milestoneGoal?.title} size="lg">
         <div className="space-y-3">
+          {(milestoneGoal?.milestones?.length ?? 0) > 0 && (
+            <div className="rounded-xl bg-[var(--surface-subtle)] p-3">
+              <div className="mb-1.5 flex justify-between text-[11px]">
+                <span className="font-medium text-[var(--muted)]">{milestoneGoal!.milestones!.filter(m=>m.isCompleted).length} of {milestoneGoal!.milestones!.length} milestones completed</span>
+                <span className="font-bold" style={{color:milestoneGoal!.color}}>{milestoneGoal!.progressPercent ?? 0}%</span>
+              </div>
+              <ProgressBar value={milestoneGoal!.progressPercent ?? 0} color={milestoneGoal!.color} height={6} />
+            </div>
+          )}
           {(milestoneGoal?.milestones ?? []).length === 0 ? <p className="text-sm text-[var(--muted)]">No milestones yet. Add one below.</p> :
             (milestoneGoal?.milestones ?? []).map((m)=> (
               <div key={m.id} className="flex items-center gap-3 rounded-xl border border-[var(--border)] p-3">

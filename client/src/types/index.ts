@@ -5,6 +5,27 @@ export type GoalStatus = 'ACTIVE' | 'COMPLETED' | 'PAUSED' | 'ARCHIVED'
 export type ThemeMode = 'LIGHT' | 'DARK' | 'SYSTEM'
 export type AccountType = 'CASH' | 'BANK' | 'CARD' | 'OTHER'
 
+export type SearchType =
+  | 'task' | 'note' | 'event' | 'goal' | 'milestone' | 'routine'
+  | 'income' | 'expense' | 'taskCategory' | 'noteFolder' | 'account'
+
+export interface SearchResult {
+  type: SearchType
+  id: string
+  title: string
+  description: string
+  meta: string
+  url: string
+  score: number
+  updatedAt: string
+}
+
+export interface SearchResponse {
+  items: SearchResult[]
+  counts: Partial<Record<SearchType, number>>
+  total: number
+}
+
 export interface UserProfile {
   id: string
   userId: string

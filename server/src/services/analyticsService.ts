@@ -27,15 +27,28 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
   const last7 = dateRange(addUtcDays(today, -6), today);
 
   const [tasks, events, routines, goals] = await Promise.all([
-    prisma.task.findMany({ where: { userId, deletedAt: null }, include: { category: true } }),
-    prisma.event.findMany({ where: { userId, deletedAt: null }, orderBy: { startAt: 'asc' } }),
+    prisma.task.findMany({
+      where: { userId, deletedAt: null },
+      select: { id: true, title: true, status: true, dueDate: true, completedAt: true, createdAt: true },
+    }),
+    prisma.event.findMany({
+      where: { userId, deletedAt: null },
+      select: { id: true, startAt: true, endAt: true, category: true },
+    }),
     prisma.routine.findMany({
       where: { userId, deletedAt: null },
-      include: { completions: true },
+      include: { completions: { select: { id: true, date: true, completedAt: true } } },
     }),
     prisma.goal.findMany({
       where: { userId, deletedAt: null },
-      include: { milestones: true, progressHistory: true },
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        currentValue: true,
+        targetValue: true,
+        status: true,
+      },
     }),
   ]);
 
@@ -88,6 +101,34 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
   );
   const productivityChange = Math.round(productivityScore - (prevTaskRate + prevRoutineRate) / 2);
 
+  const countByDate = (items: Array<Date | null>, dates: Date[]) => {
+    const map = new Map<string, number>();
+    for (const d of items) {
+      if (!d) continue;
+      const k = formatDateOnly(d)!;
+      map.set(k, (map.get(k) ?? 0) + 1);
+    }
+    return dates.map((d) => map.get(formatDateOnly(d)!) ?? 0);
+  };
+  const dueByDate = new Map<string, number>();
+  for (const t of tasks) {
+    const k = formatDateOnly(t.dueDate);
+    if (k) dueByDate.set(k, (dueByDate.get(k) ?? 0) + 1);
+  }
+  const completedByDate = new Map<string, number>();
+  for (const t of completedInRange) {
+    const k = formatDateOnly(t.completedAt)!;
+    completedByDate.set(k, (completedByDate.get(k) ?? 0) + 1);
+  }
+  const createdByDate = countByDate(
+    tasks.map((t) => t.createdAt),
+    last7,
+  );
+  const routineDoneByDate = new Map<string, Set<string>>();
+  for (const r of activeRoutines) {
+    routineDoneByDate.set(r.id, new Set(r.completions.map((c) => formatDateOnly(c.date)!)));
+  }
+
   const bucketCount = days <= 7 ? 7 : days <= 30 ? 6 : days <= 90 ? 6 : 12;
   const bucketSize = Math.ceil(days / bucketCount);
   const productivityTrend = Array.from({ length: bucketCount }, (_, i) => {
@@ -99,12 +140,12 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
 
     for (const d of bucketDays) {
       const k = formatDateOnly(d)!;
-      expected += tasks.filter((t) => formatDateOnly(t.dueDate) === k).length;
-      done += completedInRange.filter((t) => formatDateOnly(t.completedAt) === k).length;
+      expected += dueByDate.get(k) ?? 0;
+      done += completedByDate.get(k) ?? 0;
       for (const r of activeRoutines) {
         if (routineAppliesOnDate(r, d)) {
           expected++;
-          if (r.completions.some((c) => formatDateOnly(c.date) === k)) done++;
+          if (routineDoneByDate.get(r.id)!.has(k)) done++;
         }
       }
     }
@@ -117,14 +158,11 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
 
   const totalTasks = tasks.length;
   const completedTasks = tasks.filter((t) => t.status === 'DONE').length;
-  const taskWeekly = last7.map((d) => {
-    const k = formatDateOnly(d)!;
-    return {
-      day: dayName(d),
-      completed: completedInRange.filter((t) => formatDateOnly(t.completedAt) === k).length,
-      created: tasks.filter((t) => formatDateOnly(t.createdAt) === k).length,
-    };
-  });
+  const taskWeekly = last7.map((d, i) => ({
+    day: dayName(d),
+    completed: completedByDate.get(formatDateOnly(d)!) ?? 0,
+    created: createdByDate[i],
+  }));
 
   const routineStats = routines.map((r) => computeRoutineStats(r, today));
   const dailyConsistency = last7.map((d) => {
@@ -134,7 +172,7 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
     for (const r of activeRoutines) {
       if (!routineAppliesOnDate(r, d)) continue;
       total++;
-      if (r.completions.some((c) => formatDateOnly(c.date) === k)) completed++;
+      if (routineDoneByDate.get(r.id)!.has(k)) completed++;
     }
     return { date: k, day: dayName(d), completed, total, percent: clampPercent(total ? (completed / total) * 100 : 0) };
   });
@@ -160,14 +198,21 @@ export async function getAnalytics(userId: string, range: AnalyticsRange = '30d'
     };
   });
 
+  const eventsByDate = new Map<string, number>();
+  for (const e of rangeEvents) {
+    const k = formatDateOnly(e.startAt)!;
+    eventsByDate.set(k, (eventsByDate.get(k) ?? 0) + 1);
+  }
   const weeklyActivity = last7.map((d) => {
     const k = formatDateOnly(d)!;
+    let routineCount = 0;
+    for (const done of routineDoneByDate.values()) if (done.has(k)) routineCount++;
     return {
       day: dayName(d),
       date: k,
-      tasks: completedInRange.filter((t) => formatDateOnly(t.completedAt) === k).length,
-      events: rangeEvents.filter((e) => formatDateOnly(e.startAt) === k).length,
-      routines: routines.filter((r) => r.completions.some((c) => formatDateOnly(c.date) === k)).length,
+      tasks: completedByDate.get(k) ?? 0,
+      events: eventsByDate.get(k) ?? 0,
+      routines: routineCount,
     };
   });
 

@@ -9,7 +9,7 @@ export function Badge({ children, color = 'green', className }: { children: Reac
 
 export function ProgressBar({ value, color = '#0D9568', height = 8, className }: { value: number; color?: string; height?: number; className?: string }) {
   return (
-    <div className={clsx('w-full overflow-hidden rounded-full bg-[#E8F0EB]', className)} style={{ height }}>
+    <div className={clsx('w-full overflow-hidden rounded-full bg-[var(--surface-subtle)]', className)} style={{ height }}>
       <div className="h-full rounded-full transition-all duration-500" style={{ width: `${Math.min(100, Math.max(0, value))}%`, background: color }} />
     </div>
   )
@@ -24,7 +24,7 @@ export function CircularProgress({ value, size = 92, stroke = 8, color = '#0D956
   return (
     <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="#E8F0EB" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="var(--surface-subtle)" strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round"
           strokeDasharray={circumference} strokeDashoffset={offset} className="transition-all duration-700" />
       </svg>
@@ -45,7 +45,7 @@ export function Sparkline({ values, color = '#0D9568', height = 36, width = 96 }
   const pts = data.map((v, i) => [i * step, height - 4 - ((v - min) / range) * (height - 8)])
   const line = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ')
   const area = `${line} L${width},${height} L0,${height} Z`
-  const gradId = `spark-${color.replace('#', '')}`
+    const gradId = `spark-${color.replace(/[^a-zA-Z0-9]/g, '')}`
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible">
       <defs>
@@ -72,7 +72,7 @@ export function SearchInput({ value, onChange, placeholder = 'Search...', classN
 export function EmptyState({ icon, title, description, action, image }: { icon?: ReactNode; title: string; description?: string; action?: ReactNode; image?: string }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
-      {image ? <img src={image} alt="" className="mb-3 h-36 w-36 object-contain opacity-90" /> :
+      {image ? <img src={image} alt="" width={144} height={144} loading="lazy" decoding="async" className="mb-3 h-36 w-36 object-contain opacity-90" /> :
         <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-[var(--surface-subtle)] text-[#075B43]">{icon ?? <Inbox size={20} />}</div>}
       <p className="text-sm font-semibold">{title}</p>
       {description && <p className="mt-1 max-w-xs text-xs text-[var(--muted)]">{description}</p>}

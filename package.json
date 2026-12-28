@@ -17,6 +17,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx prisma/seed.ts",
     "db:setup": "prisma generate && prisma db push && tsx prisma/seed.ts",
+    "db:indexes": "prisma db execute --file prisma/search-indexes.sql --schema prisma/schema.prisma",
     "start": "npm run start -w server"
   },
   "prisma": {

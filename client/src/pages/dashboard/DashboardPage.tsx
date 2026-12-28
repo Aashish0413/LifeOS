@@ -7,7 +7,6 @@ import {
 } from 'lucide-react'
 import { format, addMonths, subMonths, startOfMonth, endOfMonth, startOfWeek, endOfWeek, eachDayOfInterval, isSameMonth, isSameDay, parseISO } from 'date-fns'
 import { toast } from 'sonner'
-import { Area, AreaChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, SectionHeader, Button, Badge, CircularProgress, ProgressBar, Sparkline, Tabs, Modal, Field, Input, Select, Textarea, EmptyState, LoadingState, ErrorState } from '../../components/ui'
 import { useAsync } from '../../hooks/useAsync'
 import { dashboardApi, taskApi, scheduleApi, noteApi, goalApi, routineApi } from '../../services/endpoints'
@@ -22,9 +21,42 @@ const PRIORITY_COLOR: Record<string, 'green' | 'blue' | 'orange' | 'red' | 'gray
   LOW: 'gray', MEDIUM: 'blue', HIGH: 'orange', URGENT: 'red',
 }
 
+function WeeklyTrend({ points }: { points: Array<{ day: string; tasks: number; routines: number }> }) {
+  const width = 400
+  const height = 110
+  const pad = 8
+  const values = points.flatMap((p) => [p.tasks, p.routines])
+  const max = Math.max(1, ...values)
+  const step = points.length > 1 ? (width - pad * 2) / (points.length - 1) : 0
+  const xy = (value: number, i: number) => [pad + i * step, height - pad - (value / max) * (height - pad * 2)]
+  const line = (key: 'tasks' | 'routines') => points.map((p, i) => {
+    const [x, y] = xy(p[key], i)
+    return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
+  }).join(' ')
+  const area = points.length ? `${line('tasks')} L${(pad + (points.length - 1) * step).toFixed(1)},${height} L${pad},${height} Z` : ''
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" className="h-full w-full overflow-visible" role="img" aria-label="Weekly tasks and routines activity">
+      <defs>
+        <linearGradient id="dashTrend" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#0D9568" stopOpacity={0.28} />
+          <stop offset="100%" stopColor="#0D9568" stopOpacity={0} />
+        </linearGradient>
+      </defs>
+      {area && <path d={area} fill="url(#dashTrend)" />}
+      <path d={line('tasks')} fill="none" stroke="#0D9568" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d={line('routines')} fill="none" stroke="#8B5CF6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      {points.map((p, i) => {
+        const [x, y] = xy(p.tasks, i)
+        return <circle key={p.day} cx={x} cy={y} r="2.5" fill="#0D9568"><title>{`${p.day}: ${p.tasks} tasks, ${p.routines} routines`}</title></circle>
+      })}
+    </svg>
+  )
+}
+
 export function DashboardPage() {
   const navigate = useNavigate()
-  const { data, loading, error, reload } = useAsync(() => dashboardApi.get(), [])
+  const { data, loading, error, reload, setData } = useAsync(() => dashboardApi.get(), [])
   const [taskTab, setTaskTab] = useState<TaskStatus>('TODO')
   const [month, setMonth] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState(new Date())
@@ -97,13 +129,30 @@ export function DashboardPage() {
   }
 
   const toggleTask = async (id: string, status: TaskStatus) => {
+    setData((prev) => prev ? {
+      ...prev,
+      tasks: prev.tasks.map((t) => t.id === id ? { ...t, status } : t),
+      stats: {
+        ...prev.stats,
+        tasksToday: {
+          ...prev.stats.tasksToday,
+          completed: prev.stats.tasksToday.completed + (status === 'DONE' ? 1 : -1),
+        },
+      },
+    } : prev)
     try { await taskApi.update(id, { status }); toast.success(status === 'DONE' ? 'Task completed' : 'Task reopened'); reload() }
-    catch (e) { toast.error(errorMessage(e)) }
+    catch (e) { reload(); toast.error(errorMessage(e)) }
   }
 
   const toggleRoutine = async (id: string) => {
+    setData((prev) => {
+      if (!prev) return prev
+      const routines = prev.routines.map((r) => r.id === id ? { ...r, completedToday: !r.completedToday } : r)
+      const completed = routines.filter((r) => r.completedToday).length
+      return { ...prev, routines, routineWeekly: { ...prev.routineWeekly, completed } }
+    })
     try { await routineApi.toggleDate(id, todayIso); reload() }
-    catch (e) { toast.error(errorMessage(e)) }
+    catch (e) { reload(); toast.error(errorMessage(e)) }
   }
 
   if (loading && !data) return <LoadingState label="Preparing your dashboard..." />
@@ -117,7 +166,7 @@ export function DashboardPage() {
     <div className="space-y-5">
       {/* Header & greeting */}
       <section className="card relative overflow-hidden p-0">
-        <img src="/assets/dashboard/dashboard-mountain.png" alt="" className="pointer-events-none absolute bottom-0 right-0 h-full w-[55%] object-cover object-bottom opacity-80" />
+        <img src="/assets/dashboard/dashboard-mountain.png" alt="" width={600} height={400} decoding="async" className="pointer-events-none absolute bottom-0 right-0 h-full w-[55%] object-cover object-bottom opacity-80" />
         <div className="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 py-5">
           <div>
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#0D9568]">Your personal workspace</p>
@@ -400,14 +449,7 @@ export function DashboardPage() {
             </Badge>
           </div>
           <div className="mt-3 h-[110px]">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={data.analyticsPreview.weekly}>
-                <defs><linearGradient id="dashTrend" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#0D9568" stopOpacity={0.28} /><stop offset="100%" stopColor="#0D9568" stopOpacity={0} /></linearGradient></defs>
-                <Tooltip contentStyle={{ borderRadius: 10, border: '1px solid #E5ECE7', fontSize: 11 }} />
-                <Area type="monotone" dataKey="tasks" name="Tasks" stroke="#0D9568" fill="url(#dashTrend)" strokeWidth={2} />
-                <Area type="monotone" dataKey="routines" name="Routines" stroke="#8B5CF6" fill="transparent" strokeWidth={2} />
-              </AreaChart>
-            </ResponsiveContainer>
+            <WeeklyTrend points={data.analyticsPreview.weekly} />
           </div>
           <div className="grid grid-cols-2 gap-2.5">
             <div className="rounded-xl border border-[var(--border)] p-3">

@@ -5,6 +5,18 @@ import path from 'node:path'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (/\/node_modules\/(recharts|d3-[^/]+|victory-vendor)\//.test(id)) return 'charts'
+          if (id.includes('/node_modules/lucide-react/')) return 'icons'
+          if (id.includes('/node_modules/clsx/')) return 'utils'
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'react-vendor'
+        },
+      },
+    },
+  },
   resolve: {
     alias: { '@': path.resolve(__dirname, 'src') },
   },

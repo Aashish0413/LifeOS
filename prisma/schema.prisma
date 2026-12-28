@@ -1,10 +1,12 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Priority {
@@ -164,9 +166,10 @@ model Task {
   subtasks    Subtask[]
   attachments Attachment[]
 
-  @@index([userId, status])
-  @@index([userId, dueDate])
-  @@index([userId, deletedAt])
+  @@index([userId, deletedAt, status])
+  @@index([userId, deletedAt, dueDate])
+  @@index([userId, deletedAt, completedAt])
+  @@index([userId, deletedAt, createdAt])
 }
 
 model Subtask {
@@ -214,8 +217,8 @@ model Event {
   user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
   attachments Attachment[]
 
-  @@index([userId, startAt])
-  @@index([userId, deletedAt])
+  @@index([userId, deletedAt, startAt])
+  @@index([userId, deletedAt, category])
 }
 
 model Routine {
@@ -238,8 +241,7 @@ model Routine {
   user        User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   completions RoutineCompletion[]
 
-  @@index([userId, isActive])
-  @@index([userId, deletedAt])
+  @@index([userId, deletedAt, isActive])
 }
 
 model RoutineCompletion {
@@ -277,8 +279,8 @@ model Goal {
   milestones      GoalMilestone[]
   progressHistory GoalProgressHistory[]
 
-  @@index([userId, status])
-  @@index([userId, deletedAt])
+  @@index([userId, deletedAt, status])
+  @@index([userId, deletedAt, updatedAt])
 }
 
 model GoalMilestone {
@@ -293,7 +295,7 @@ model GoalMilestone {
 
   goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
 
-  @@index([goalId])
+  @@index([goalId, isCompleted])
 }
 
 model GoalProgressHistory {
@@ -339,8 +341,8 @@ model Note {
   tags   NoteTag[]
   attachments Attachment[]
 
-  @@index([userId, folderId])
-  @@index([userId, updatedAt])
+  @@index([userId, deletedAt, isArchived, updatedAt])
+  @@index([userId, deletedAt, folderId])
 }
 
 model NoteTag {
@@ -446,7 +448,7 @@ model Notification {
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@index([userId, isRead])
+  @@index([userId, isRead, createdAt])
 }
 
 model Attachment {

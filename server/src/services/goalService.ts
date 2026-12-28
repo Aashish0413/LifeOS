@@ -2,6 +2,7 @@ import { GoalStatus, type Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { logActivity } from '../middleware/activity.js';
+import { invalidateSearchCache } from './searchService.js';
 import { clampPercent, formatDateOnly, parseDateOnly, utcToday } from '../utils/dates.js';
 import type { z } from 'zod';
 import type {
@@ -15,8 +16,8 @@ import type {
 import { goalPercent } from './routineStats.js';
 
 const goalInclude = {
-  milestones: { orderBy: { createdAt: 'asc' } },
-  progressHistory: { orderBy: { recordedAt: 'asc' } },
+  milestones: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
+  progressHistory: { orderBy: [{ recordedAt: 'asc' }, { id: 'asc' }] },
 } satisfies Prisma.GoalInclude;
 
 const decorated = (goal: Prisma.GoalGetPayload<{ include: typeof goalInclude }>) => ({
@@ -176,19 +177,51 @@ export async function addGoalProgress(
   return decorated(goal);
 }
 
+async function syncGoalProgressFromMilestones(goalId: string) {
+  const goal = await prisma.goal.findUnique({
+    where: { id: goalId },
+    include: { milestones: { select: { isCompleted: true } } },
+  });
+  if (!goal || goal.milestones.length === 0) return;
+
+  const total = goal.milestones.length;
+  const completed = goal.milestones.filter((m) => m.isCompleted).length;
+  const currentValue = Math.round(((completed / total) * goal.targetValue) * 100) / 100;
+  const status =
+    completed === total
+      ? GoalStatus.COMPLETED
+      : goal.status === GoalStatus.COMPLETED
+        ? GoalStatus.ACTIVE
+        : goal.status;
+
+  await prisma.goal.update({
+    where: { id: goalId },
+    data: {
+      currentValue,
+      status,
+      progressHistory: {
+        create: { value: currentValue, note: `Milestones (${completed}/${total})` },
+      },
+    },
+  });
+}
+
 export async function createMilestone(
   userId: string,
   goalId: string,
   input: z.infer<typeof createMilestoneSchema>,
 ) {
-  await getGoal(userId, goalId);
-  return prisma.goalMilestone.create({
+  const goal = await getGoal(userId, goalId);
+  const milestone = await prisma.goalMilestone.create({
     data: {
       goalId,
       title: input.title,
       targetDate: input.targetDate ? parseDateOnly(input.targetDate) : null,
     },
   });
+  invalidateSearchCache(userId);
+  if (goal.milestones.length > 0) await syncGoalProgressFromMilestones(goalId);
+  return milestone;
 }
 
 export async function updateMilestone(
@@ -202,7 +235,7 @@ export async function updateMilestone(
     where: { id: milestoneId, goalId },
   });
   if (!milestone) throw new AppError(404, 'Milestone not found', 'NOT_FOUND');
-  return prisma.goalMilestone.update({
+  const updated = await prisma.goalMilestone.update({
     where: { id: milestoneId },
     data: {
       ...(input.title !== undefined ? { title: input.title } : {}),
@@ -211,11 +244,16 @@ export async function updateMilestone(
         : {}),
     },
   });
+  invalidateSearchCache(userId);
+  if (input.isCompleted !== undefined) await syncGoalProgressFromMilestones(goalId);
+  return updated;
 }
 
 export async function deleteMilestone(userId: string, goalId: string, milestoneId: string) {
   await getGoal(userId, goalId);
   const result = await prisma.goalMilestone.deleteMany({ where: { id: milestoneId, goalId } });
   if (result.count === 0) throw new AppError(404, 'Milestone not found', 'NOT_FOUND');
+  invalidateSearchCache(userId);
+  await syncGoalProgressFromMilestones(goalId);
   return { success: true };
 }

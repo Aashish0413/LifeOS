@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Plus, Pencil, Trash2, Search, CheckCircle2, Circle, Clock, AlertTriangle } from 'lucide-react'
 import { format, parseISO, isBefore } from 'date-fns'
 import { toast } from 'sonner'
@@ -26,18 +26,25 @@ export function TasksPage() {
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [subtaskTitle, setSubtaskTitle] = useState<Record<string, string>>({})
 
-  const load = async () => {
-    setLoading(true); setErr(null)
+  const load = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true)
+    setErr(null)
     try {
       const [list, st] = await Promise.all([
         taskApi.list({ search: query || undefined, status: statusFilter || undefined, priority: priorityFilter || undefined }),
         taskApi.stats(),
       ])
       setTasks(list); setStats(st)
-    } catch (e) { setErr(errorMessage(e)) } finally { setLoading(false) }
-  }
-  useEffect(() => { load() }, [statusFilter, priorityFilter])
-  useEffect(() => { const t = setTimeout(load, 300); return () => clearTimeout(t) }, [query])
+    } catch (e) { if (!silent) setErr(errorMessage(e)) } finally { if (!silent) setLoading(false) }
+  }, [query, statusFilter, priorityFilter])
+  useEffect(() => { void load() }, [load])
+  const firstQuery = useRef(true)
+  useEffect(() => {
+    if (firstQuery.current) { firstQuery.current = false; return }
+    const t = setTimeout(() => void load(true), 300)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query])
 
   const filtered = tasks
   const byStatus = (s: TaskStatus) => filtered.filter((t) => t.status === s)
@@ -68,30 +75,49 @@ export function TasksPage() {
       }
       if (editing) { await taskApi.update(editing.id, payload); toast.success('Task updated') }
       else { await taskApi.create(payload); toast.success('Task created') }
-      setModalOpen(false); load()
+      setModalOpen(false); void load(true)
     } catch (e) { toast.error(errorMessage(e)) } finally { setSaving(false) }
   }
 
   const remove = async () => {
     if (!deleteId) return
-    try { await taskApi.remove(deleteId); toast.success('Task deleted'); setDeleteId(null); load() }
+    try { await taskApi.remove(deleteId); toast.success('Task deleted'); setDeleteId(null); void load(true) }
     catch (e) { toast.error(errorMessage(e)) }
   }
 
   const move = async (task: Task, status: TaskStatus) => {
-    try { await taskApi.update(task.id, { status }); setTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, status } : t)); load() }
-    catch (e) { toast.error(errorMessage(e)) }
+    const previous = task.status
+    setTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, status } : t))
+    setStats((prev) => prev ? {
+      ...prev,
+      completed: prev.completed + (status === 'DONE' ? 1 : 0) - (previous === 'DONE' ? 1 : 0),
+      pending: prev.pending + (status === 'DONE' ? -1 : 0) + (previous === 'DONE' ? 1 : 0),
+    } : prev)
+    try { await taskApi.update(task.id, { status }); void load(true) }
+    catch (e) {
+      setTasks((prev) => prev.map((t) => t.id === task.id ? { ...t, status: previous } : t))
+      toast.error(errorMessage(e))
+    }
   }
 
   const addSubtask = async (taskId: string) => {
     const title = (subtaskTitle[taskId] ?? '').trim(); if (!title) return
-    try { await taskApi.addSubtask(taskId, title); setSubtaskTitle((p) => ({ ...p, [taskId]: '' })); load() }
+    try { await taskApi.addSubtask(taskId, title); setSubtaskTitle((p) => ({ ...p, [taskId]: '' })); void load(true) }
     catch (e) { toast.error(errorMessage(e)) }
   }
 
   const toggleSubtask = async (taskId: string, subtaskId: string, isCompleted: boolean) => {
-    try { await taskApi.updateSubtask(taskId, subtaskId, { isCompleted: !isCompleted }); load() }
-    catch (e) { toast.error(errorMessage(e)) }
+    const next = !isCompleted
+    setTasks((prev) => prev.map((t) => t.id === taskId
+      ? { ...t, subtasks: (t.subtasks ?? []).map((s) => s.id === subtaskId ? { ...s, isCompleted: next } : s) }
+      : t))
+    try { await taskApi.updateSubtask(taskId, subtaskId, { isCompleted: next }); void load(true) }
+    catch (e) {
+      setTasks((prev) => prev.map((t) => t.id === taskId
+        ? { ...t, subtasks: (t.subtasks ?? []).map((s) => s.id === subtaskId ? { ...s, isCompleted } : s) }
+        : t))
+      toast.error(errorMessage(e))
+    }
   }
 
   const priorityColor = (p: string) => p === 'URGENT' ? 'red' : p === 'HIGH' ? 'orange' : p === 'MEDIUM' ? 'blue' : 'gray' as const

@@ -52,12 +52,15 @@ export async function register(input: z.infer<typeof registerSchema>, meta: Sess
     select: { id: true, email: true, role: true },
   });
 
-  await logActivity(user.id, 'REGISTER', 'User', user.id);
-  return createSession(user.id, user.email, false, meta);
+  logActivity(user.id, 'REGISTER', 'User', user.id);
+  return createSession(user.id, user.email, user.role, false, meta);
 }
 
 export async function login(input: z.infer<typeof loginSchema>, meta: SessionMeta = {}) {
-  const user = await prisma.user.findUnique({ where: { email: input.email } });
+  const user = await prisma.user.findUnique({
+    where: { email: input.email },
+    select: { id: true, email: true, role: true, isActive: true, passwordHash: true },
+  });
   if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
     throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
   }
@@ -65,8 +68,8 @@ export async function login(input: z.infer<typeof loginSchema>, meta: SessionMet
     throw new AppError(403, 'Account is disabled', 'ACCOUNT_DISABLED');
   }
 
-  await logActivity(user.id, 'LOGIN', 'User', user.id);
-  return createSession(user.id, user.email, input.rememberMe ?? false, meta);
+  logActivity(user.id, 'LOGIN', 'User', user.id);
+  return createSession(user.id, user.email, user.role, input.rememberMe ?? false, meta);
 }
 
 export async function refreshSession(token: string | undefined, meta: SessionMeta = {}) {
@@ -79,13 +82,10 @@ export async function refreshSession(token: string | undefined, meta: SessionMet
 export async function logout(token: string | undefined): Promise<void> {
   if (!token) return;
   const hash = hashToken(token);
-  const session = await prisma.session.findUnique({ where: { refreshTokenHash: hash } });
-  if (session) {
-    await prisma.session.update({
-      where: { id: session.id },
-      data: { revokedAt: new Date() },
-    });
-  }
+  await prisma.session.updateMany({
+    where: { refreshTokenHash: hash, revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 }
 
 export async function getMe(userId: string) {
@@ -123,7 +123,7 @@ export async function resetPassword(input: z.infer<typeof resetPasswordSchema>) 
       data: { revokedAt: new Date() },
     }),
   ]);
-  await logActivity(user.id, 'RESET_PASSWORD', 'User', user.id);
+  logActivity(user.id, 'RESET_PASSWORD', 'User', user.id);
   return { success: true };
 }
 
@@ -135,6 +135,6 @@ export async function changePassword(userId: string, input: z.infer<typeof chang
   }
   const passwordHash = await bcrypt.hash(input.newPassword, 10);
   await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
-  await logActivity(userId, 'CHANGE_PASSWORD', 'User', userId);
+  logActivity(userId, 'CHANGE_PASSWORD', 'User', userId);
   return { success: true };
 }

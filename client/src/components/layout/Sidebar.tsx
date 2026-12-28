@@ -18,6 +18,25 @@ export const NAV_ITEMS = [
   { to: '/settings', label: 'Settings', icon: Settings },
 ]
 
+const PREFETCH: Record<string, () => Promise<unknown>> = {
+  '/dashboard': () => import('../../pages/dashboard/DashboardPage'),
+  '/schedule': () => import('../../pages/schedule/SchedulePage'),
+  '/tasks': () => import('../../pages/tasks/TasksPage'),
+  '/routines': () => import('../../pages/routines/RoutinesPage'),
+  '/finance': () => import('../../pages/finance/FinancePage'),
+  '/goals': () => import('../../pages/goals/GoalsPage'),
+  '/notes': () => import('../../pages/notes/NotesPage'),
+  '/analytics': () => import('../../pages/analytics/AnalyticsPage'),
+  '/settings': () => import('../../pages/settings/SettingsPage'),
+}
+
+const prefetched = new Set<string>()
+function prefetchRoute(to: string) {
+  if (prefetched.has(to)) return
+  prefetched.add(to)
+  void PREFETCH[to]?.().catch(() => prefetched.delete(to))
+}
+
 export function Sidebar() {
   const collapsed = useUiStore((s) => s.sidebarCollapsed)
   const toggleCollapsed = useUiStore((s) => s.toggleCollapsed)
@@ -52,6 +71,8 @@ export function Sidebar() {
                 to={to}
                 title={collapsed && !mobileOpen ? label : undefined}
                 onClick={() => setMobileOpen(false)}
+                onMouseEnter={() => prefetchRoute(to)}
+                onFocus={() => prefetchRoute(to)}
                 className={clsx(
                   'flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all',
                   active ? 'bg-[#0D9568] text-white shadow-[0_4px_12px_rgba(0,0,0,0.12)]' : 'text-[#B9D9CA] hover:bg-white/10 hover:text-white',

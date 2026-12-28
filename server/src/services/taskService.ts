@@ -2,6 +2,7 @@ import { Prisma, Recurrence, TaskStatus } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { AppError } from '../middleware/errorHandler.js';
 import { logActivity } from '../middleware/activity.js';
+import { invalidateSearchCache } from './searchService.js';
 import { addUtcMonths, addUtcDays, clampPercent, parseDateOnly, utcToday } from '../utils/dates.js';
 import type { z } from 'zod';
 import type {
@@ -245,6 +246,7 @@ export async function createSubtask(
 ) {
   await getTask(userId, taskId);
   const count = await prisma.subtask.count({ where: { taskId } });
+  invalidateSearchCache(userId);
   return prisma.subtask.create({
     data: { taskId, title: input.title, position: count },
   });
@@ -259,6 +261,7 @@ export async function updateSubtask(
   await getTask(userId, taskId);
   const subtask = await prisma.subtask.findFirst({ where: { id: subtaskId, taskId } });
   if (!subtask) throw new AppError(404, 'Subtask not found', 'NOT_FOUND');
+  invalidateSearchCache(userId);
   return prisma.subtask.update({
     where: { id: subtaskId },
     data: {

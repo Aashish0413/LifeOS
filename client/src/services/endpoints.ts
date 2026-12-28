@@ -1,9 +1,9 @@
-import { api } from './api'
+import { api, apiGet } from './api'
 import type {
   AnalyticsData, AppNotification, AuthResponse, AuthUser, Budget, CalendarEvent,
   DashboardData, Expense, FinanceAccount, FinanceAnalytics, FinanceSummary,
   Goal, GoalStats, Income, Note, NoteFolder, RoutineStats, RoutineSummary,
-  Task, TaskCategory, TaskStats, Transaction, UserProfile, UserSetting,
+  SearchResponse, SearchType, Task, TaskCategory, TaskStats, Transaction, UserProfile, UserSetting,
 } from '../types'
 
 function unwrap<T>(promise: Promise<{ data: T }>): Promise<T> {
@@ -20,7 +20,7 @@ export const authApi = {
     unwrap<AuthResponse>(api.post('/auth/login', body)),
   register: (body: { email: string; password: string; fullName: string }) =>
     unwrap<AuthResponse>(api.post('/auth/register', body)),
-  me: () => unwrap<{ user: AuthUser }>(api.get('/auth/me')),
+  me: () => unwrap<{ user: AuthUser }>(apiGet('/auth/me')),
   refresh: (refreshToken: string) => unwrap<AuthResponse>(api.post('/auth/refresh', { refreshToken })),
   logout: (refreshToken: string) => unwrap<{ success: boolean }>(api.post('/auth/logout', { refreshToken })),
   forgotPassword: (email: string) => unwrap<{ success: boolean; resetToken?: string }>(api.post('/auth/forgot-password', { email })),
@@ -30,7 +30,7 @@ export const authApi = {
 }
 
 export const userApi = {
-  getProfile: () => unwrap<{ profile: UserProfile }>(api.get('/users/profile')),
+  getProfile: () => unwrap<{ profile: UserProfile }>(apiGet('/users/profile')),
   updateProfile: (body: Partial<UserProfile>) => unwrap<{ profile: UserProfile }>(api.patch('/users/profile', body)),
   uploadAvatar: (file: File) => {
     const form = new FormData()
@@ -40,28 +40,41 @@ export const userApi = {
 }
 
 export const dashboardApi = {
-  get: () => unwrap<DashboardData>(api.get('/dashboard')),
+  get: () => unwrap<DashboardData>(apiGet('/dashboard')),
+}
+
+export const searchApi = {
+  global: (
+    q: string,
+    options: { types?: SearchType[]; limit?: number; signal?: AbortSignal } = {},
+  ) =>
+    unwrap<SearchResponse>(
+      api.get('/search', {
+        params: params({ q, types: options.types?.join(','), limit: options.limit }),
+        signal: options.signal,
+      }),
+    ),
 }
 
 export const scheduleApi = {
   listEvents: (query: Record<string, string | undefined> = {}) =>
-    unwrap<CalendarEvent[]>(api.get('/schedule/events', { params: params(query) })),
-  getEvent: (id: string) => unwrap<CalendarEvent>(api.get(`/schedule/events/${id}`)),
+    unwrap<CalendarEvent[]>(apiGet('/schedule/events', { params: params(query) })),
+  getEvent: (id: string) => unwrap<CalendarEvent>(apiGet(`/schedule/events/${id}`)),
   createEvent: (body: Record<string, unknown>) => unwrap<CalendarEvent>(api.post('/schedule/events', body)),
   updateEvent: (id: string, body: Record<string, unknown>) => unwrap<CalendarEvent>(api.patch(`/schedule/events/${id}`, body)),
   deleteEvent: (id: string) => unwrap<{ success: boolean }>(api.delete(`/schedule/events/${id}`)),
-  categories: () => unwrap<Array<{ id: string; name: string; color: string }>>(api.get('/schedule/categories')),
+  categories: () => unwrap<Array<{ id: string; name: string; color: string }>>(apiGet('/schedule/categories')),
 }
 
 export const taskApi = {
   list: (query: Record<string, string | undefined> = {}) =>
-    unwrap<Task[]>(api.get('/tasks', { params: params(query) })),
-  stats: () => unwrap<TaskStats>(api.get('/tasks/stats')),
-  get: (id: string) => unwrap<Task>(api.get(`/tasks/${id}`)),
+    unwrap<Task[]>(apiGet('/tasks', { params: params(query) })),
+  stats: () => unwrap<TaskStats>(apiGet('/tasks/stats')),
+  get: (id: string) => unwrap<Task>(apiGet(`/tasks/${id}`)),
   create: (body: Record<string, unknown>) => unwrap<Task>(api.post('/tasks', body)),
   update: (id: string, body: Record<string, unknown>) => unwrap<Task>(api.patch(`/tasks/${id}`, body)),
   remove: (id: string) => unwrap<{ success: boolean }>(api.delete(`/tasks/${id}`)),
-  categories: () => unwrap<TaskCategory[]>(api.get('/tasks/categories')),
+  categories: () => unwrap<TaskCategory[]>(apiGet('/tasks/categories')),
   createCategory: (body: { name: string; color?: string }) => unwrap<TaskCategory>(api.post('/tasks/categories', body)),
   addSubtask: (taskId: string, title: string) => unwrap<{ id: string; title: string; isCompleted: boolean }>(api.post(`/tasks/${taskId}/subtasks`, { title })),
   updateSubtask: (taskId: string, subtaskId: string, body: { isCompleted?: boolean; title?: string }) =>
@@ -69,23 +82,23 @@ export const taskApi = {
 }
 
 export const routineApi = {
-  list: (date?: string) => unwrap<RoutineStats[]>(api.get('/routines', { params: params({ date }) })),
-  stats: () => unwrap<RoutineSummary>(api.get('/routines/stats')),
-  get: (id: string) => unwrap<RoutineStats>(api.get(`/routines/${id}`)),
+  list: (date?: string) => unwrap<RoutineStats[]>(apiGet('/routines', { params: params({ date }) })),
+  stats: () => unwrap<RoutineSummary>(apiGet('/routines/stats')),
+  get: (id: string) => unwrap<RoutineStats>(apiGet(`/routines/${id}`)),
   create: (body: Record<string, unknown>) => unwrap<RoutineStats>(api.post('/routines', body)),
   update: (id: string, body: Record<string, unknown>) => unwrap<RoutineStats>(api.patch(`/routines/${id}`, body)),
   remove: (id: string) => unwrap<{ success: boolean }>(api.delete(`/routines/${id}`)),
   toggleDate: (id: string, date: string, completed?: boolean) =>
-    unwrap<{ success: boolean }>(api.post(`/routines/${id}/toggle-date`, { date, completed })),
+    unwrap<RoutineStats>(api.post(`/routines/${id}/toggle-date`, { date, completed })),
   toggleActive: (id: string, isActive: boolean) =>
-    unwrap<{ success: boolean }>(api.patch(`/routines/${id}/toggle`, { isActive })),
+    unwrap<RoutineStats>(api.patch(`/routines/${id}/toggle`, { isActive })),
 }
 
 export const goalApi = {
   list: (query: Record<string, string | undefined> = {}) =>
-    unwrap<Goal[]>(api.get('/goals', { params: params(query) })),
-  stats: () => unwrap<GoalStats>(api.get('/goals/stats')),
-  get: (id: string) => unwrap<Goal>(api.get(`/goals/${id}`)),
+    unwrap<Goal[]>(apiGet('/goals', { params: params(query) })),
+  stats: () => unwrap<GoalStats>(apiGet('/goals/stats')),
+  get: (id: string) => unwrap<Goal>(apiGet(`/goals/${id}`)),
   create: (body: Record<string, unknown>) => unwrap<Goal>(api.post('/goals', body)),
   update: (id: string, body: Record<string, unknown>) => unwrap<Goal>(api.patch(`/goals/${id}`, body)),
   remove: (id: string) => unwrap<{ success: boolean }>(api.delete(`/goals/${id}`)),
@@ -100,58 +113,58 @@ export const goalApi = {
 }
 
 export const noteApi = {
-  folders: () => unwrap<NoteFolder[]>(api.get('/notes/folders')),
+  folders: () => unwrap<NoteFolder[]>(apiGet('/notes/folders')),
   createFolder: (body: { name: string; color?: string }) => unwrap<NoteFolder>(api.post('/notes/folders', body)),
   updateFolder: (id: string, body: { name?: string; color?: string }) => unwrap<NoteFolder>(api.patch(`/notes/folders/${id}`, body)),
   deleteFolder: (id: string) => unwrap<{ success: boolean }>(api.delete(`/notes/folders/${id}`)),
   list: (query: Record<string, string | undefined> = {}) =>
-    unwrap<Note[]>(api.get('/notes', { params: params(query) })),
-  get: (id: string) => unwrap<Note>(api.get(`/notes/${id}`)),
+    unwrap<Note[]>(apiGet('/notes', { params: params(query) })),
+  get: (id: string) => unwrap<Note>(apiGet(`/notes/${id}`)),
   create: (body: Record<string, unknown>) => unwrap<Note>(api.post('/notes', body)),
   update: (id: string, body: Record<string, unknown>) => unwrap<Note>(api.patch(`/notes/${id}`, body)),
   remove: (id: string) => unwrap<{ success: boolean }>(api.delete(`/notes/${id}`)),
 }
 
 export const financeApi = {
-  summary: (month?: string) => unwrap<FinanceSummary>(api.get('/finance/summary', { params: params({ month }) })),
-  analytics: () => unwrap<FinanceAnalytics>(api.get('/finance/analytics')),
-  accounts: () => unwrap<FinanceAccount[]>(api.get('/finance/accounts')),
+  summary: (month?: string) => unwrap<FinanceSummary>(apiGet('/finance/summary', { params: params({ month }) })),
+  analytics: () => unwrap<FinanceAnalytics>(apiGet('/finance/analytics')),
+  accounts: () => unwrap<FinanceAccount[]>(apiGet('/finance/accounts')),
   createAccount: (body: Record<string, unknown>) => unwrap<FinanceAccount>(api.post('/finance/accounts', body)),
   updateAccount: (id: string, body: Record<string, unknown>) => unwrap<FinanceAccount>(api.patch(`/finance/accounts/${id}`, body)),
   deleteAccount: (id: string) => unwrap<{ success: boolean }>(api.delete(`/finance/accounts/${id}`)),
-  incomes: (query: Record<string, string | undefined> = {}) => unwrap<Income[]>(api.get('/finance/incomes', { params: params(query) })),
+  incomes: (query: Record<string, string | undefined> = {}) => unwrap<Income[]>(apiGet('/finance/incomes', { params: params(query) })),
   createIncome: (body: Record<string, unknown>) => unwrap<Income>(api.post('/finance/incomes', body)),
   updateIncome: (id: string, body: Record<string, unknown>) => unwrap<Income>(api.patch(`/finance/incomes/${id}`, body)),
   deleteIncome: (id: string) => unwrap<{ success: boolean }>(api.delete(`/finance/incomes/${id}`)),
-  expenses: (query: Record<string, string | undefined> = {}) => unwrap<Expense[]>(api.get('/finance/expenses', { params: params(query) })),
+  expenses: (query: Record<string, string | undefined> = {}) => unwrap<Expense[]>(apiGet('/finance/expenses', { params: params(query) })),
   createExpense: (body: Record<string, unknown>) => unwrap<Expense>(api.post('/finance/expenses', body)),
   updateExpense: (id: string, body: Record<string, unknown>) => unwrap<Expense>(api.patch(`/finance/expenses/${id}`, body)),
   deleteExpense: (id: string) => unwrap<{ success: boolean }>(api.delete(`/finance/expenses/${id}`)),
   transactions: (query: Record<string, string | undefined> = {}) =>
-    unwrap<Transaction[]>(api.get('/finance/transactions', { params: params(query) })),
-  budgets: () => unwrap<Budget[]>(api.get('/finance/budgets')),
+    unwrap<Transaction[]>(apiGet('/finance/transactions', { params: params(query) })),
+  budgets: () => unwrap<Budget[]>(apiGet('/finance/budgets')),
   createBudget: (body: Record<string, unknown>) => unwrap<Budget>(api.post('/finance/budgets', body)),
   updateBudget: (id: string, body: Record<string, unknown>) => unwrap<Budget>(api.patch(`/finance/budgets/${id}`, body)),
   deleteBudget: (id: string) => unwrap<{ success: boolean }>(api.delete(`/finance/budgets/${id}`)),
 }
 
 export const analyticsApi = {
-  get: (range: '7d' | '30d' | '3m' | '1y') => unwrap<AnalyticsData>(api.get('/analytics', { params: { range } })),
+  get: (range: '7d' | '30d' | '3m' | '1y') => unwrap<AnalyticsData>(apiGet('/analytics', { params: { range } })),
 }
 
 export const notificationApi = {
-  list: () => unwrap<{ items: AppNotification[]; unreadCount: number }>(api.get('/notifications')),
+  list: () => unwrap<{ items: AppNotification[]; unreadCount: number }>(apiGet('/notifications')),
   markRead: (id: string) => unwrap<{ success: boolean }>(api.patch(`/notifications/${id}/read`)),
   markAllRead: () => unwrap<{ success: boolean }>(api.post('/notifications/read-all')),
   remove: (id: string) => unwrap<{ success: boolean }>(api.delete(`/notifications/${id}`)),
 }
 
 export const settingsApi = {
-  get: () => unwrap<{ setting: UserSetting; profile: UserProfile }>(api.get('/settings')),
+  get: () => unwrap<{ setting: UserSetting; profile: UserProfile }>(apiGet('/settings')),
   update: (body: Record<string, unknown>) => unwrap<{ setting: UserSetting; profile: UserProfile }>(api.patch('/settings', body)),
-  sessions: () => unwrap<Array<{ id: string; userAgent: string | null; ipAddress: string | null; createdAt: string; expiresAt: string; current?: boolean }>>(api.get('/settings/sessions')),
+  sessions: () => unwrap<Array<{ id: string; userAgent: string | null; ipAddress: string | null; createdAt: string; expiresAt: string; current?: boolean }>>(apiGet('/settings/sessions')),
   logoutAll: () => unwrap<{ success: boolean; revoked: number }>(api.post('/settings/logout-all')),
-  activity: () => unwrap<Array<{ id: string; action: string; entity: string; createdAt: string }>>(api.get('/settings/activity')),
+  activity: () => unwrap<Array<{ id: string; action: string; entity: string; createdAt: string }>>(apiGet('/settings/activity')),
   restore: (data: unknown) => unwrap<{ success: boolean }>(api.post('/settings/restore', data)),
 }
 

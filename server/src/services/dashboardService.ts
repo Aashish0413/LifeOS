@@ -13,7 +13,7 @@ import {
   startOfUtcWeek,
   utcToday,
 } from '../utils/dates.js';
-import { computeRoutineStats, goalPercent, overallRoutineSummary } from './routineStats.js';
+import { computeRoutineStats, expectedDates, goalPercent } from './routineStats.js';
 
 function greetingSubtitle(): string {
   const hour = new Date().getHours();
@@ -45,6 +45,7 @@ export async function getDashboard(userId: string) {
     goals,
     notes,
     unreadCount,
+    prevMonthEvents,
   ] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
@@ -52,7 +53,15 @@ export async function getDashboard(userId: string) {
     }),
     prisma.task.findMany({
       where: { userId, deletedAt: null },
-      include: { category: true, tags: true, subtasks: true, attachments: true },
+      select: {
+        id: true,
+        title: true,
+        priority: true,
+        status: true,
+        dueDate: true,
+        completedAt: true,
+        category: { select: { name: true } },
+      },
       orderBy: [{ dueDate: 'asc' }, { createdAt: 'desc' }],
     }),
     prisma.event.findMany({
@@ -65,21 +74,47 @@ export async function getDashboard(userId: string) {
     }),
     prisma.routine.findMany({
       where: { userId, deletedAt: null },
-      include: { completions: true },
+      include: { completions: { select: { id: true, date: true, completedAt: true } } },
       orderBy: { createdAt: 'asc' },
     }),
     prisma.goal.findMany({
       where: { userId, deletedAt: null },
-      include: { milestones: true, progressHistory: { orderBy: { recordedAt: 'asc' } } },
+      select: {
+        id: true,
+        title: true,
+        category: true,
+        targetDate: true,
+        status: true,
+        color: true,
+        currentValue: true,
+        targetValue: true,
+        progressHistory: {
+          select: { value: true, recordedAt: true },
+          orderBy: { recordedAt: 'asc' },
+        },
+      },
       orderBy: { createdAt: 'asc' },
     }),
     prisma.note.findMany({
       where: { userId, deletedAt: null },
-      include: { folder: true, tags: true },
+      select: {
+        id: true,
+        title: true,
+        content: true,
+        updatedAt: true,
+        folder: { select: { name: true } },
+      },
       orderBy: [{ isPinned: 'desc' }, { updatedAt: 'desc' }],
       take: 12,
     }),
     prisma.notification.count({ where: { userId, isRead: false } }),
+    prisma.event.count({
+      where: {
+        userId,
+        deletedAt: null,
+        startAt: { gte: prevMonthStart, lt: monthStart },
+      },
+    }),
   ]);
 
   if (!user) return null;
@@ -87,30 +122,44 @@ export async function getDashboard(userId: string) {
   const fullName = user.profile?.fullName ?? user.email.split('@')[0];
   const firstName = fullName.trim().split(/\s+/)[0] || 'there';
 
-  const dueToday = tasks.filter((t) => formatDateOnly(t.dueDate) === todayKey);
-  const completedToday = dueToday.filter((t) => t.status === 'DONE').length;
-  const completedYesterday = tasks.filter(
-    (t) => t.completedAt && formatDateOnly(t.completedAt) === yesterdayKey,
-  ).length;
   const last7Days = dateRange(addUtcDays(today, -6), today);
   const completionsByDay = new Map<string, number>();
+  const weekStartKey = formatDateOnly(weekStart)!;
+  const prevWeekStart = addUtcDays(weekStart, -7);
+  const prevWeekStartKey = formatDateOnly(prevWeekStart)!;
+  let totalDueToday = 0;
+  let completedToday = 0;
+  let completedYesterday = 0;
+  let totalTasks = 0;
+  let completedTasks = 0;
+  let prevWeekCompletedTasks = 0;
+  let thisWeekCompletedTasks = 0;
+  let thisWeekDue = 0;
+  let prevWeekDue = 0;
+
   for (const t of tasks) {
+    totalTasks++;
+    if (t.status === 'DONE') completedTasks++;
+    const due = formatDateOnly(t.dueDate);
+    if (due === todayKey) {
+      totalDueToday++;
+      if (t.status === 'DONE') completedToday++;
+    }
+    if (due !== null && due >= weekStartKey && due <= todayKey) thisWeekDue++;
+    if (due !== null && due >= prevWeekStartKey && due < weekStartKey) prevWeekDue++;
     if (t.completedAt) {
-      const k = formatDateOnly(t.completedAt)!;
-      completionsByDay.set(k, (completionsByDay.get(k) ?? 0) + 1);
+      const cKey = formatDateOnly(t.completedAt)!;
+      completionsByDay.set(cKey, (completionsByDay.get(cKey) ?? 0) + 1);
+      if (cKey === yesterdayKey) completedYesterday++;
+      if (t.completedAt >= prevWeekStart && t.completedAt < weekStart) prevWeekCompletedTasks++;
+      if (t.completedAt >= weekStart) thisWeekCompletedTasks++;
     }
   }
+  const dueTodayCount = totalDueToday;
 
   const monthEvents = events.filter((e) => {
     const d = parseEventDate(e.startAt);
     return d >= monthStart && d < addUtcDays(monthEnd, 1);
-  });
-  const prevMonthEvents = await prisma.event.count({
-    where: {
-      userId,
-      deletedAt: null,
-      startAt: { gte: prevMonthStart, lt: monthStart },
-    },
   });
   const weeksInMonth = Math.ceil(dateRange(monthStart, monthEnd).length / 7);
   const eventWeekCounts = new Map<string, number>();
@@ -194,12 +243,25 @@ export async function getDashboard(userId: string) {
     }));
 
   const routineStats = routines.map((r) => computeRoutineStats(r, today));
-  const routineSummary = overallRoutineSummary(routines, today);
+  const routineStatsById = new Map(routineStats.map((s) => [s.id, s]));
+  const activeRoutines = routines.filter((r) => r.isActive);
+  const weekStartMinus6 = addUtcDays(today, -6);
+  let routineExpectedThisWeek = 0;
+  let routineCompletedThisWeek = 0;
+  const routineDatesByDay = new Map<string, number>();
+  for (const r of activeRoutines) {
+    routineExpectedThisWeek += expectedDates(r, weekStartMinus6, today).length;
+    routineCompletedThisWeek += routineStatsById.get(r.id)!.completedThisWeek;
+    const dates = new Set(r.completions.map((c) => formatDateOnly(c.date)!));
+    for (const d of dates) routineDatesByDay.set(d, (routineDatesByDay.get(d) ?? 0) + 1);
+  }
   const routineWeekly = {
-    percent: routineSummary.percent,
-    completed: routineSummary.completed,
-    total: routineSummary.total,
-    streak: routineSummary.streak,
+    percent: clampPercent(
+      routineExpectedThisWeek ? (routineCompletedThisWeek / routineExpectedThisWeek) * 100 : 0,
+    ),
+    completed: routineCompletedThisWeek,
+    total: routineExpectedThisWeek,
+    streak: routineStats.reduce((max, s) => Math.max(max, s.streak), 0),
   };
 
   const dashboardGoals = goals.map((g) => ({
@@ -229,35 +291,18 @@ export async function getDashboard(userId: string) {
     updatedAt: n.updatedAt.toISOString(),
   }));
 
-  const totalTasks = tasks.length;
-  const completedTasks = tasks.filter((t) => t.status === 'DONE').length;
   const taskCompletionRate = clampPercent(totalTasks ? (completedTasks / totalTasks) * 100 : 0);
   const routineSuccessRate = routineWeekly.percent;
-  const prevWeekStart = addUtcDays(weekStart, -7);
-  const prevWeekCompletedTasks = tasks.filter(
-    (t) => t.completedAt && t.completedAt >= prevWeekStart && t.completedAt < weekStart,
-  ).length;
-  const thisWeekCompletedTasks = tasks.filter(
-    (t) => t.completedAt && t.completedAt >= weekStart,
-  ).length;
-  const thisWeekDue = tasks.filter((t) => {
-    const due = formatDateOnly(t.dueDate);
-    return due !== null && due >= formatDateOnly(weekStart)! && due <= todayKey;
-  }).length;
-  const prevWeekDue = tasks.filter((t) => {
-    const due = formatDateOnly(t.dueDate);
-    return due !== null && due >= formatDateOnly(prevWeekStart)! && due < formatDateOnly(weekStart)!;
-  }).length;
-  const prevWeekRoutineExpected = routines.filter((r) => r.isActive).length * 7;
-  const prevWeekRoutineCompleted = routines.reduce(
-    (sum, r) =>
-      sum +
-      r.completions.filter((c) => {
-        const k = formatDateOnly(c.date)!;
-        return k >= formatDateOnly(prevWeekStart)! && k < formatDateOnly(weekStart)!;
-      }).length,
-    0,
-  );
+  const prevWeekRoutineExpected = activeRoutines.length * 7;
+  let prevWeekRoutineCompleted = 0;
+  for (const r of activeRoutines) {
+    const seen = new Set<string>();
+    for (const c of r.completions) {
+      const k = formatDateOnly(c.date)!;
+      if (k >= prevWeekStartKey && k < weekStartKey) seen.add(k);
+    }
+    prevWeekRoutineCompleted += seen.size;
+  }
   const previousScore = Math.round(
     (clampPercent(prevWeekDue ? (prevWeekCompletedTasks / prevWeekDue) * 100 : taskCompletionRate) +
       clampPercent(
@@ -277,9 +322,7 @@ export async function getDashboard(userId: string) {
     return {
       day: dayName(d),
       tasks: completionsByDay.get(k) ?? 0,
-      routines: routines.filter((r) =>
-        r.completions.some((c) => formatDateOnly(c.date) === k),
-      ).length,
+      routines: routineDatesByDay.get(k) ?? 0,
     };
   });
 
@@ -292,7 +335,7 @@ export async function getDashboard(userId: string) {
     stats: {
       tasksToday: {
         completed: completedToday,
-        total: dueToday.length,
+        total: dueTodayCount,
         delta: completedToday - completedYesterday,
         sparkline: sparklineFromCounts(last7Days, completionsByDay),
       },

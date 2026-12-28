@@ -100,7 +100,7 @@ export function SettingsPage() {
               <div className="space-y-5">
                 <Field label="Theme"><Select value={setting.theme} onChange={(e)=>saveSettings({theme:e.target.value})}><option value="LIGHT">Light</option><option value="DARK">Dark</option><option value="SYSTEM">System</option></Select></Field>
                 <Field label="Accent color"><div className="flex items-center gap-3"><input type="color" value={setting.accentColor} onChange={(e)=>saveSettings({accentColor:e.target.value})} className="h-10 w-16 rounded-lg border border-[var(--border)] bg-white p-1" /><Input value={setting.accentColor} onChange={(e)=>setSetting({...setting, accentColor:e.target.value})} onBlur={()=>saveSettings({accentColor:setting.accentColor})} /></div></Field>
-                <Field label="Font preference"><Select value={setting.fontPreference} onChange={(e)=>saveSettings({fontPreference:e.target.value})}><option value="Inter">Inter</option><option value="Manrope">Manrope</option></Select></Field>
+                <Field label="Font preference"><Select value={setting.fontPreference} onChange={(e)=>saveSettings({fontPreference:e.target.value})}><option value="Inter">Inter</option></Select></Field>
                 <div className="flex items-center justify-between rounded-xl border border-[var(--border)] p-4"><div><p className="text-sm font-semibold">Collapsed sidebar</p><p className="text-xs text-[var(--muted)]">Keep the sidebar compact by default.</p></div><Switch checked={setting.sidebarCollapsed} onChange={(v)=>saveSettings({sidebarCollapsed:v})} /></div>
               </div>
             </Card>

@@ -26,11 +26,10 @@ export const useUiStore = create<UiState>((set, get) => ({
     get().applyTheme()
   },
   applyTheme: () => {
-    const { theme, accentColor, fontPreference } = get()
+    const { theme, accentColor } = get()
     const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
     const dark = theme === 'DARK' || (theme === 'SYSTEM' && prefersDark)
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
     document.documentElement.style.setProperty('--accent', accentColor)
-    document.documentElement.style.setProperty('--font-family', fontPreference === 'Manrope' ? '"Manrope", sans-serif' : '"Inter", sans-serif')
   },
 }))

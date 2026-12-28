@@ -36,10 +36,19 @@ export async function getSummary(userId: string, query: z.infer<typeof summaryQu
   const monthEnd = addUtcMonths(monthStart, 1);
   const prevStart = new Date(`${prevMonth}-01T00:00:00.000Z`);
 
+  const months = Array.from({ length: 6 }, (_, i) => monthKey(addUtcMonths(monthStart, i - 5)));
+  const rangeStart = new Date(`${months[0]}-01T00:00:00.000Z`);
+
   const [incomes, expenses, prevIncomes, prevExpenses, budget, allIncomes, allExpenses] =
     await Promise.all([
-      prisma.income.findMany({ where: { userId, date: { gte: monthStart, lt: monthEnd } } }),
-      prisma.expense.findMany({ where: { userId, date: { gte: monthStart, lt: monthEnd } } }),
+      prisma.income.findMany({
+        where: { userId, date: { gte: monthStart, lt: monthEnd } },
+        select: { amount: true, category: true },
+      }),
+      prisma.expense.findMany({
+        where: { userId, date: { gte: monthStart, lt: monthEnd } },
+        select: { amount: true, category: true },
+      }),
       prisma.income.aggregate({
         where: { userId, date: { gte: prevStart, lt: monthStart } },
         _sum: { amount: true },
@@ -52,15 +61,20 @@ export async function getSummary(userId: string, query: z.infer<typeof summaryQu
         where: { userId_month: { userId, month: currentMonth } },
         include: { categories: true },
       }),
-      prisma.income.findMany({ select: { amount: true, date: true } }),
-      prisma.expense.findMany({ select: { amount: true, date: true, category: true } }),
+      prisma.income.findMany({
+        where: { userId, date: { gte: rangeStart, lt: monthEnd } },
+        select: { amount: true, date: true },
+      }),
+      prisma.expense.findMany({
+        where: { userId, date: { gte: rangeStart, lt: monthEnd } },
+        select: { amount: true, date: true },
+      }),
     ]);
 
   const totalIncome = incomes.reduce((a, i) => a + i.amount, 0);
   const totalExpenses = expenses.reduce((a, e) => a + e.amount, 0);
   const budgetLimit = budget?.totalLimit ?? 0;
 
-  const months = Array.from({ length: 6 }, (_, i) => monthKey(addUtcMonths(monthStart, i - 5)));
   const monthly = months.map((m) => ({
     month: m,
     income: Math.round(allIncomes.filter((i) => monthKey(i.date) === m).reduce((a, i) => a + i.amount, 0) * 100) / 100,

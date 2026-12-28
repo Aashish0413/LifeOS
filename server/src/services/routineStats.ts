@@ -11,7 +11,7 @@ import {
 } from '../utils/dates.js';
 
 export interface RoutineWithCompletions extends Routine {
-  completions: RoutineCompletion[];
+  completions: Array<Pick<RoutineCompletion, 'id' | 'date' | 'completedAt'>>;
 }
 
 export function routineAppliesOnDate(routine: Routine, date: Date): boolean {
@@ -163,5 +163,5 @@ export function overallRoutineSummary(routines: RoutineWithCompletions[], today 
 
 export function goalPercent(goal: Pick<Goal, 'currentValue' | 'targetValue'>): number {
   if (goal.targetValue <= 0) return 0;
-  return clampPercent((goal.currentValue / goal.targetValue) * 100);
+  return Math.round(clampPercent((goal.currentValue / goal.targetValue) * 100));
 }

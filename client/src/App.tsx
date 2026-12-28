@@ -8,11 +8,20 @@ import { useUiStore } from './store/useUiStore'
 export default function App() {
   const hydrate = useAuthStore((s) => s.hydrate)
   const applyTheme = useUiStore((s) => s.applyTheme)
+  const theme = useUiStore((s) => s.theme)
 
   useEffect(() => {
-    hydrate()
+    void hydrate()
+  }, [hydrate])
+
+  useEffect(() => {
     applyTheme()
-  }, [hydrate, applyTheme])
+    if (theme !== 'SYSTEM') return
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = () => applyTheme()
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [applyTheme, theme])
 
   return (
     <>

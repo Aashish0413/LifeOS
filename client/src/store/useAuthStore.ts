@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { authApi } from '../services/endpoints'
 import { clearTokens, getRefreshToken, getAccessToken, setTokens } from '../services/api'
+import { useUiStore } from './useUiStore'
 import type { AuthUser } from '../types'
 
 interface AuthState {
@@ -15,6 +16,17 @@ interface AuthState {
   logout: () => Promise<void>
 }
 
+function applyUserAppearance(user: AuthUser | null) {
+  const setting = user?.setting
+  if (!setting) return
+  useUiStore.getState().setAppearance({
+    theme: setting.theme,
+    accentColor: setting.accentColor,
+    sidebarCollapsed: setting.sidebarCollapsed,
+    fontPreference: setting.fontPreference,
+  })
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   initialized: false,
@@ -24,9 +36,8 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const res = await authApi.login({ email, password, rememberMe })
       setTokens(res.accessToken, res.refreshToken)
+      applyUserAppearance(res.user)
       set({ user: res.user, initialized: true })
-      const me = await authApi.me()
-      set({ user: me.user })
     } finally {
       set({ loading: false })
     }
@@ -36,6 +47,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const res = await authApi.register({ email, password, fullName })
       setTokens(res.accessToken, res.refreshToken)
+      applyUserAppearance(res.user)
       set({ user: res.user, initialized: true })
     } finally {
       set({ loading: false })
@@ -48,6 +60,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
     try {
       const me = await authApi.me()
+      applyUserAppearance(me.user)
       set({ user: me.user, initialized: true })
     } catch {
       clearTokens()
@@ -56,6 +69,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   },
   refreshUser: async () => {
     const me = await authApi.me()
+    applyUserAppearance(me.user)
     set({ user: me.user })
   },
   setUser: (user) => set({ user }),

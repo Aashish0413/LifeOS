@@ -137,14 +137,14 @@ export function TasksPage() {
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+            <div className="relative flex items-center">
               <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" />
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks..." className="input h-9 w-[220px] pl-9" />
+              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search tasks..." className="input h-9 w-[220px] py-0 pl-9" />
             </div>
-            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 w-auto">
+            <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 w-[150px] shrink-0 py-0">
               <option value="">All statuses</option><option value="TODO">To Do</option><option value="IN_PROGRESS">In Progress</option><option value="DONE">Done</option>
             </Select>
-            <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="h-9 w-auto">
+            <Select value={priorityFilter} onChange={(e) => setPriorityFilter(e.target.value)} className="h-9 w-[150px] shrink-0 py-0">
               <option value="">All priorities</option><option value="URGENT">Urgent</option><option value="HIGH">High</option><option value="MEDIUM">Medium</option><option value="LOW">Low</option>
             </Select>
           </div>
@@ -159,9 +159,24 @@ export function TasksPage() {
       {loading && tasks.length === 0 ? <LoadingState label="Loading tasks..." /> : err && tasks.length === 0 ? <ErrorState message={err} onRetry={load} /> : view === 'list' ? (
         <Card padded={false}>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-[13px]">
+            <table className="w-full min-w-[860px] table-fixed text-left text-[13px]">
+              <colgroup>
+                <col className="w-[38%]" />
+                <col className="w-[12%]" />
+                <col className="w-[15%]" />
+                <col className="w-[13%]" />
+                <col className="w-[14%]" />
+                <col className="w-[8%]" />
+              </colgroup>
               <thead className="bg-[var(--surface-subtle)] text-[11px] uppercase tracking-wider text-[var(--muted)]">
-                <tr><th className="px-5 py-3 font-semibold">Task</th><th className="px-4 py-3 font-semibold">Priority</th><th className="px-4 py-3 font-semibold">Due Date</th><th className="px-4 py-3 font-semibold">Status</th><th className="px-4 py-3 font-semibold">Progress</th><th className="px-5 py-3 text-right font-semibold">Actions</th></tr>
+                <tr>
+                  <th className="px-5 py-3 font-semibold align-middle">Task</th>
+                  <th className="px-4 py-3 font-semibold align-middle text-center">Priority</th>
+                  <th className="px-4 py-3 font-semibold align-middle">Due Date</th>
+                  <th className="px-4 py-3 font-semibold align-middle text-center">Status</th>
+                  <th className="px-4 py-3 font-semibold align-middle">Progress</th>
+                  <th className="px-5 py-3 font-semibold align-middle text-right">Actions</th>
+                </tr>
               </thead>
               <tbody>
                 {filtered.length === 0 ? <tr><td colSpan={6}><EmptyState image="/assets/tasks/empty-tasks.png" title="No tasks found" description="Create a task to start tracking your work." action={<Button size="sm" onClick={() => openCreate()}><Plus size={14} /> Add Task</Button>} /></td></tr> :
@@ -169,14 +184,14 @@ export function TasksPage() {
                     const sub = t.subtasks ?? []; const done = sub.filter((s) => s.isCompleted).length
                     const overdue = t.status !== 'DONE' && t.dueDate && isBefore(parseISO(t.dueDate), new Date(new Date().toDateString()))
                     return (
-                      <tr key={t.id} className="border-t border-[var(--border)] align-top hover:bg-[var(--surface-subtle)]/60">
-                        <td className="px-5 py-3.5">
+                      <tr key={t.id} className="border-t border-[var(--border)] align-middle hover:bg-[var(--surface-subtle)]/60">
+                        <td className="px-5 py-4 align-top">
                           <div className="flex items-start gap-2.5">
                             <button onClick={() => move(t, t.status === 'DONE' ? 'TODO' : 'DONE')} className={`mt-0.5 grid h-[18px] w-[18px] shrink-0 place-items-center rounded-md border ${t.status === 'DONE' ? 'border-[#0D9568] bg-[#0D9568] text-white' : 'border-[#C6D7CE]'}`}>
                               {t.status === 'DONE' && <CheckCircle2 size={12} />}
                             </button>
                             <div className="min-w-0">
-                              <p className={`font-semibold ${t.status === 'DONE' ? 'text-[var(--muted)] line-through' : ''}`}>{t.title}</p>
+                              <p className={`font-semibold leading-5 ${t.status === 'DONE' ? 'text-[var(--muted)] line-through' : ''}`}>{t.title}</p>
                               {t.description && <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--muted)]">{t.description}</p>}
                               {t.tags && t.tags.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1">{t.tags.map((tag) => <span key={tag.id} className="rounded-md bg-[#F0F8F3] px-1.5 py-0.5 text-[10px] font-medium text-[#075B43]">#{tag.name}</span>)}</div>}
                               {sub.length > 0 && <div className="mt-2 space-y-1">
@@ -194,12 +209,30 @@ export function TasksPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3.5"><Badge color={priorityColor(t.priority)}>{t.priority.toLowerCase()}</Badge></td>
-                        <td className={`px-4 py-3.5 text-xs ${overdue ? 'font-semibold text-[#DC2626]' : 'text-[var(--muted)]'}`}>{t.dueDate ? format(parseISO(t.dueDate), 'MMM d, yyyy') : '—'}{overdue && <span className="ml-1">(overdue)</span>}</td>
-                        <td className="px-4 py-3.5"><StatusBadge status={t.status} /></td>
-                        <td className="px-4 py-3.5 min-w-[120px]"><div className="text-[11px] text-[var(--muted)] mb-1">{done}/{sub.length || (t.status === 'DONE' ? 1 : 0)} done</div><ProgressBar value={sub.length ? (done / sub.length) * 100 : t.status === 'DONE' ? 100 : t.status === 'IN_PROGRESS' ? 45 : 0} height={5} /></td>
-                        <td className="px-5 py-3.5">
-                          <div className="flex justify-end gap-1">
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex items-center justify-center">
+                            <Badge color={priorityColor(t.priority)}>{t.priority.toLowerCase()}</Badge>
+                          </div>
+                        </td>
+                        <td className={`px-4 py-4 align-middle text-xs whitespace-nowrap ${overdue ? 'font-semibold text-[#DC2626]' : 'text-[var(--muted)]'}`}>
+                          <div className="flex flex-col justify-center">
+                            <span>{t.dueDate ? format(parseISO(t.dueDate), 'MMM d, yyyy') : '—'}</span>
+                            {overdue && <span className="mt-0.5 text-[10px] font-semibold text-[#DC2626]">(overdue)</span>}
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex items-center justify-center">
+                            <StatusBadge status={t.status} />
+                          </div>
+                        </td>
+                        <td className="px-4 py-4 align-middle">
+                          <div className="flex min-h-[36px] flex-col justify-center">
+                            <div className="mb-1 text-[11px] leading-4 text-[var(--muted)]">{done}/{sub.length || (t.status === 'DONE' ? 1 : 0)} done</div>
+                            <ProgressBar value={sub.length ? (done / sub.length) * 100 : t.status === 'DONE' ? 100 : t.status === 'IN_PROGRESS' ? 45 : 0} height={5} />
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 align-middle">
+                          <div className="flex items-center justify-end gap-1">
                             <button onClick={() => openEdit(t)} className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"><Pencil size={15} /></button>
                             <button onClick={() => setDeleteId(t.id)} className="rounded-lg p-1.5 text-[var(--muted)] hover:bg-[#FEECEC] hover:text-[#DC2626]"><Trash2 size={15} /></button>
                           </div>

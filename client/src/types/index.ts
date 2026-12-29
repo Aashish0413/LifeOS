@@ -60,12 +60,6 @@ export interface AuthUser {
   setting?: UserSetting | null
 }
 
-export interface AuthResponse {
-  accessToken: string
-  refreshToken: string
-  user: AuthUser
-}
-
 export interface TaskCategory { id: string; name: string; color: string }
 export interface TaskTag { id: string; name: string; color?: string }
 export interface Subtask { id: string; taskId: string; title: string; isCompleted: boolean; position: number }

@@ -187,7 +187,7 @@ export function Header() {
   const handleLogout = async () => {
     await logout()
     toast.success('Logged out successfully')
-    navigate('/login')
+    navigate('/login', { replace: true })
   }
 
   const counts = data.counts as Partial<Record<SearchType | 'all', number>>

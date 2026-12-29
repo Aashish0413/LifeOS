@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express';
 import { asyncHandler } from '../utils/response.js';
 import { getAuth } from '../middleware/auth.js';
+import { REFRESH_COOKIE } from '../utils/tokens.js';
 import * as authService from '../services/authService.js';
 
 const meta = (req: Request) => ({
@@ -8,30 +9,27 @@ const meta = (req: Request) => ({
   ipAddress: req.ip ?? null,
 });
 const cookieToken = (req: Request): string | undefined =>
-  (req.cookies as Record<string, string> | undefined)?.[authService.REFRESH_COOKIE];
+  (req.cookies as Record<string, string> | undefined)?.[REFRESH_COOKIE];
 
 export const register = asyncHandler(async (req, res: Response) => {
-  const tokens = await authService.register(req.body, meta(req));
-  authService.setRefreshCookie(res, tokens.refreshToken);
-  res.status(201).json(tokens);
+  res.status(201).json(await authService.register(req.body));
 });
 
 export const login = asyncHandler(async (req, res: Response) => {
-  const tokens = await authService.login(req.body, meta(req));
-  authService.setRefreshCookie(res, tokens.refreshToken);
-  res.json(tokens);
+  const session = await authService.login(req.body, meta(req));
+  authService.setAuthCookies(res, session.accessToken, session.refreshToken, session.rememberMe);
+  res.json({ user: session.user });
 });
 
 export const refresh = asyncHandler(async (req, res: Response) => {
-  const token = req.body.refreshToken ?? cookieToken(req);
-  const tokens = await authService.refreshSession(token, meta(req));
-  authService.setRefreshCookie(res, tokens.refreshToken);
-  res.json(tokens);
+  const session = await authService.refreshSession(cookieToken(req), meta(req));
+  authService.setAuthCookies(res, session.accessToken, session.refreshToken, session.rememberMe);
+  res.json({ user: session.user });
 });
 
 export const logout = asyncHandler(async (req, res: Response) => {
-  await authService.logout(req.body.refreshToken ?? cookieToken(req));
-  authService.clearRefreshCookie(res);
+  await authService.logout(cookieToken(req));
+  authService.clearAuthCookies(res);
   res.json({ success: true });
 });
 
@@ -44,9 +42,12 @@ export const forgotPassword = asyncHandler(async (req, res: Response) => {
 });
 
 export const resetPassword = asyncHandler(async (req, res: Response) => {
+  authService.clearAuthCookies(res);
   res.json(await authService.resetPassword(req.body));
 });
 
 export const changePassword = asyncHandler(async (req, res: Response) => {
-  res.json(await authService.changePassword(getAuth(req).userId, req.body));
+  const result = await authService.changePassword(getAuth(req).userId, req.body);
+  authService.clearAuthCookies(res);
+  res.json(result);
 });

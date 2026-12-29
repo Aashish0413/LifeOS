@@ -1,7 +1,6 @@
 import axios, { AxiosError, type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 
-export const ACCESS_KEY = 'lifeos_access_token'
-export const REFRESH_KEY = 'lifeos_refresh_token'
+export const AUTH_EXPIRED_EVENT = 'lifeos:auth-expired'
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || '/api',
@@ -19,9 +18,10 @@ const NO_REFRESH_PATHS = [
   '/auth/refresh',
   '/auth/forgot-password',
   '/auth/reset-password',
+  '/auth/logout',
 ]
 
-let refreshPromise: Promise<string | null> | null = null
+let refreshPromise: Promise<boolean> | null = null
 
 export function clearApiCache(): void {
   getCache.clear()
@@ -58,43 +58,12 @@ export function apiGet<T = unknown>(url: string, config?: AxiosRequestConfig & {
   return promise
 }
 
-export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_KEY)
-}
-export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_KEY)
-}
-export function setTokens(accessToken: string, refreshToken: string) {
-  localStorage.setItem(ACCESS_KEY, accessToken)
-  localStorage.setItem(REFRESH_KEY, refreshToken)
-}
-export function clearTokens() {
-  localStorage.removeItem(ACCESS_KEY)
-  localStorage.removeItem(REFRESH_KEY)
-}
-
-api.interceptors.request.use((config: InternalAxiosRequestConfig) => {
-  const token = getAccessToken()
-  if (token) config.headers.Authorization = `Bearer ${token}`
-  return config
-})
-
-async function refreshAccessToken(): Promise<string | null> {
-  const refreshToken = getRefreshToken()
-  if (!refreshToken) return null
+async function refreshSession(): Promise<boolean> {
   if (!refreshPromise) {
     refreshPromise = api
-      .post('/auth/refresh', { refreshToken }, { headers: { Authorization: undefined } })
-      .then((res) => {
-        const data = res.data as { accessToken: string; refreshToken: string }
-        setTokens(data.accessToken, data.refreshToken)
-        return data.accessToken
-      })
-      .catch((err: unknown) => {
-        const status = (err as AxiosError)?.response?.status
-        if (status === 401 || status === 403) clearTokens()
-        return null
-      })
+      .post('/auth/refresh')
+      .then(() => true)
+      .catch(() => false)
       .finally(() => {
         refreshPromise = null
       })
@@ -118,13 +87,11 @@ api.interceptors.response.use(
 
     if (status === 401 && !original._retry && !skipRefresh) {
       original._retry = true
-      const token = await refreshAccessToken()
-      if (token) {
-        original.headers.Authorization = `Bearer ${token}`
+      if (await refreshSession()) {
         return api(original)
       }
-      if (!getRefreshToken() && !window.location.pathname.startsWith('/login')) {
-        window.location.assign('/login')
+      if (!url.includes('/auth/')) {
+        window.dispatchEvent(new Event(AUTH_EXPIRED_EVENT))
       }
     }
     const message =

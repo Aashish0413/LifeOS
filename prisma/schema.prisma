@@ -62,11 +62,13 @@ model User {
   passwordHash String
   role         String   @default("OWNER")
   isActive     Boolean  @default(true)
+  tokenVersion Int      @default(0)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
   profile             UserProfile?
   sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
   taskCategories      TaskCategory[]
   taskTags            TaskTag[]
   tasks               Task[]
@@ -107,9 +109,23 @@ model Session {
   refreshTokenHash String   @unique
   userAgent       String?
   ipAddress       String?
+  rememberMe      Boolean   @default(false)
   expiresAt       DateTime
   revokedAt       DateTime?
   createdAt       DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

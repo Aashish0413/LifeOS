@@ -1,12 +1,23 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import { prisma } from '../config/prisma.js';
 import { AppError } from './errorHandler.js';
-import { verifyAccessToken } from '../utils/tokens.js';
+import { ACCESS_COOKIE, verifyAccessToken } from '../utils/tokens.js';
+import {
+  deleteAuthCache,
+  getAuthCache,
+  invalidateSessionCache,
+  invalidateUserCache,
+  setAuthCache,
+} from './authCache.js';
+
+export { invalidateSessionCache, invalidateUserCache };
 
 export interface AuthContext {
   userId: string;
   email: string;
   role: string;
+  tokenVersion: number;
+  sessionId: string;
 }
 
 declare global {
@@ -17,38 +28,58 @@ declare global {
   }
 }
 
-function extractBearer(req: Request): string | null {
+function extractToken(req: Request): string | null {
   const header = req.headers.authorization;
-  if (!header) return null;
-  const match = /^Bearer\s+(.+)$/i.exec(header.trim());
-  return match ? match[1] : null;
+  if (header) {
+    const match = /^Bearer\s+(.+)$/i.exec(header.trim());
+    if (match) return match[1];
+  }
+  const cookies = req.cookies as Record<string, string> | undefined;
+  return cookies?.[ACCESS_COOKIE] ?? null;
 }
 
-const USER_CACHE_TTL_MS = 15_000;
-const userCache = new Map<string, { value: AuthContext; expiresAt: number }>();
-
-export function invalidateUserCache(userId: string) {
-  userCache.delete(userId);
-}
+const USER_CACHE_TTL_MS = 10_000;
 
 async function resolveAuth(req: Request): Promise<AuthContext | null> {
-  const token = extractBearer(req);
+  const token = extractToken(req);
   if (!token) return null;
   const payload = verifyAccessToken(token);
-  const cached = userCache.get(payload.sub);
-  if (cached && cached.expiresAt > Date.now()) return cached.value;
-
-  const user = await prisma.user.findUnique({
-    where: { id: payload.sub },
-    select: { id: true, email: true, role: true, isActive: true },
-  });
-  if (!user || !user.isActive) {
-    userCache.delete(payload.sub);
-    throw new AppError(401, 'User account unavailable', 'USER_INACTIVE');
+  const cacheKey = `${payload.sub}:${payload.sid}`;
+  const cached = getAuthCache<AuthContext>(cacheKey);
+  if (cached) {
+    if (cached.tokenVersion !== payload.tokenVersion) {
+      deleteAuthCache(cacheKey);
+    } else {
+      return cached;
+    }
   }
-  const value = { userId: user.id, email: user.email, role: user.role };
-  if (userCache.size > 1000) userCache.clear();
-  userCache.set(payload.sub, { value, expiresAt: Date.now() + USER_CACHE_TTL_MS });
+
+  const session = await prisma.session.findFirst({
+    where: {
+      id: payload.sid,
+      userId: payload.sub,
+      revokedAt: null,
+      expiresAt: { gt: new Date() },
+    },
+    select: {
+      user: {
+        select: { id: true, email: true, role: true, isActive: true, tokenVersion: true },
+      },
+    },
+  });
+  const user = session?.user;
+  if (!user || !user.isActive || user.tokenVersion !== payload.tokenVersion) {
+    deleteAuthCache(cacheKey);
+    throw new AppError(401, 'Session expired', 'SESSION_EXPIRED');
+  }
+  const value: AuthContext = {
+    userId: user.id,
+    email: user.email,
+    role: user.role,
+    tokenVersion: user.tokenVersion,
+    sessionId: payload.sid,
+  };
+  setAuthCache(cacheKey, value, USER_CACHE_TTL_MS);
   return value;
 }
 

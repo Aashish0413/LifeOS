@@ -1,6 +1,7 @@
 import { AccountType, GoalStatus, Priority, Recurrence, RoutineFrequency, TaskStatus, type Prisma } from '@prisma/client';
 import { prisma } from '../config/prisma.js';
 import { logActivity } from '../middleware/activity.js';
+import { invalidateUserCache } from '../middleware/authCache.js';
 import { parseDateOnly, utcToday } from '../utils/dates.js';
 import { buildWorkbook, type SheetSpec } from '../utils/export.js';
 import type { z } from 'zod';
@@ -74,15 +75,19 @@ export async function getSessions(userId: string) {
   });
 }
 
-export async function logoutAll(userId: string, currentSessionId?: string) {
-  const result = await prisma.session.updateMany({
-    where: {
-      userId,
-      revokedAt: null,
-      ...(currentSessionId ? { NOT: { id: currentSessionId } } : {}),
-    },
-    data: { revokedAt: new Date() },
-  });
+export async function logoutAll(userId: string) {
+  const now = new Date();
+  const [result] = await prisma.$transaction([
+    prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+    prisma.user.update({
+      where: { id: userId },
+      data: { tokenVersion: { increment: 1 } },
+    }),
+  ]);
+  invalidateUserCache(userId);
   await logActivity(userId, 'LOGOUT_ALL', 'Session');
   return { success: true, revoked: result.count };
 }

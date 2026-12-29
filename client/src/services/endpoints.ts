@@ -1,6 +1,6 @@
 import { api, apiGet } from './api'
 import type {
-  AnalyticsData, AppNotification, AuthResponse, AuthUser, Budget, CalendarEvent,
+  AnalyticsData, AppNotification, AuthUser, Budget, CalendarEvent,
   DashboardData, Expense, FinanceAccount, FinanceAnalytics, FinanceSummary,
   Goal, GoalStats, Income, Note, NoteFolder, RoutineStats, RoutineSummary,
   SearchResponse, SearchType, Task, TaskCategory, TaskStats, Transaction, UserProfile, UserSetting,
@@ -17,16 +17,20 @@ function params(obj: Record<string, string | number | undefined | null>) {
 
 export const authApi = {
   login: (body: { email: string; password: string; rememberMe?: boolean }) =>
-    unwrap<AuthResponse>(api.post('/auth/login', body)),
-  register: (body: { email: string; password: string; fullName: string }) =>
-    unwrap<AuthResponse>(api.post('/auth/register', body)),
+    unwrap<{ user: AuthUser }>(api.post('/auth/login', body)),
+  register: (body: { email: string; password: string; confirmPassword: string; fullName: string }) =>
+    unwrap<{ success: boolean; message: string }>(api.post('/auth/register', body)),
   me: () => unwrap<{ user: AuthUser }>(apiGet('/auth/me')),
-  refresh: (refreshToken: string) => unwrap<AuthResponse>(api.post('/auth/refresh', { refreshToken })),
-  logout: (refreshToken: string) => unwrap<{ success: boolean }>(api.post('/auth/logout', { refreshToken })),
-  forgotPassword: (email: string) => unwrap<{ success: boolean; resetToken?: string }>(api.post('/auth/forgot-password', { email })),
-  resetPassword: (token: string, password: string) => unwrap<{ success: boolean }>(api.post('/auth/reset-password', { token, password })),
-  changePassword: (currentPassword: string, newPassword: string) =>
-    unwrap<{ success: boolean }>(api.post('/auth/change-password', { currentPassword, newPassword })),
+  refresh: () => unwrap<{ user: AuthUser }>(api.post('/auth/refresh')),
+  logout: () => unwrap<{ success: boolean }>(api.post('/auth/logout')),
+  forgotPassword: (email: string) =>
+    unwrap<{ success: boolean; message: string }>(api.post('/auth/forgot-password', { email })),
+  resetPassword: (token: string, password: string, confirmPassword: string) =>
+    unwrap<{ success: boolean; message: string }>(api.post('/auth/reset-password', { token, password, confirmPassword })),
+  changePassword: (currentPassword: string, newPassword: string, confirmPassword?: string) =>
+    unwrap<{ success: boolean; message: string }>(
+      api.post('/auth/change-password', { currentPassword, newPassword, ...(confirmPassword ? { confirmPassword } : {}) }),
+    ),
 }
 
 export const userApi = {

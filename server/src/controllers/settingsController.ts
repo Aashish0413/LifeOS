@@ -19,7 +19,7 @@ export const getSessions = asyncHandler(async (req, res: Response) => {
 });
 export const logoutAll = asyncHandler(async (req, res: Response) => {
   const result = await service.logoutAll(getAuth(req).userId);
-  authService.clearRefreshCookie(res);
+  authService.clearAuthCookies(res);
   res.json(result);
 });
 export const exportData = asyncHandler(async (req, res: Response) => {

@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { User, Palette, Bell, Shield, Database, Info, Camera, LogOut, Download, Upload, Trash2 } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
 import { toast } from 'sonner'
@@ -20,6 +21,7 @@ const tabs: Array<{id:Tab; label:string; icon: typeof User}> = [
 ]
 
 export function SettingsPage() {
+  const navigate = useNavigate()
   const user = useAuthStore((s) => s.user)
   const logout = useAuthStore((s) => s.logout)
   const refreshUser = useAuthStore((s) => s.refreshUser)
@@ -41,13 +43,15 @@ export function SettingsPage() {
 
   const onAvatar = async (file?: File) => { if (!file) return; try { await userApi.uploadAvatar(file); toast.success('Avatar updated'); await load(); await refreshUser() } catch(e){ toast.error(errorMessage(e)) } }
 
-  const onPassword = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); const next = String(f.get('newPassword')||''); const confirm = String(f.get('confirmPassword')||''); if (next !== confirm) { toast.error('Passwords do not match'); return } try { await authApi.changePassword(String(f.get('currentPassword')||''), next); toast.success('Password changed'); (e.target as HTMLFormElement).reset() } catch(err){ toast.error(errorMessage(err)) } }
+  const onPassword = async (e: FormEvent<HTMLFormElement>) => { e.preventDefault(); const f = new FormData(e.currentTarget); const next = String(f.get('newPassword')||''); const confirm = String(f.get('confirmPassword')||''); if (next !== confirm) { toast.error('Passwords do not match'); return } try { await authApi.changePassword(String(f.get('currentPassword')||''), next, confirm); toast.success('Password changed. Please sign in again.'); await logout(); navigate('/login', { replace: true }) } catch(err){ toast.error(errorMessage(err)) } }
 
   const exportData = async (type: 'all'|'tasks'|'notes'|'finance'|'goals'|'events'|'routines', fmt: 'xlsx'|'json') => { try { await downloadFile(`/settings/export?type=${type}&format=${fmt}`, `lifeos-${type}.${fmt}`); toast.success('Export downloaded') } catch(e){ toast.error(errorMessage(e)) } }
 
   const restore = async (file?: File) => { if (!file) return; try { const text = await file.text(); const parsed = JSON.parse(text); await settingsApi.restore(parsed); toast.success('Backup restored') } catch(e){ toast.error(errorMessage(e)) } }
 
-  const logoutAll = async () => { try { await settingsApi.logoutAll(); toast.success('All sessions logged out'); setConfirmLogoutAll(false); await logout() } catch(e){ toast.error(errorMessage(e)) } }
+  const handleLogout = async () => { await logout(); toast.success('Logged out successfully'); navigate('/login', { replace: true }) }
+
+  const logoutAll = async () => { try { await settingsApi.logoutAll(); toast.success('All sessions logged out'); setConfirmLogoutAll(false); await logout(); navigate('/login', { replace: true }) } catch(e){ toast.error(errorMessage(e)) } }
 
   if (loading && !setting) return <LoadingState label="Loading settings..." />
   if (err && !setting) return <ErrorState message={err} onRetry={load} />
@@ -65,7 +69,7 @@ export function SettingsPage() {
           <nav className="space-y-1">
             {tabs.map((t) => { const Icon=t.icon; const active=tab===t.id; return <button key={t.id} onClick={()=>setTab(t.id)} className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium ${active ? 'bg-[#E1F3E9] text-[#075B43]' : 'text-[var(--muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'}`}><Icon size={16}/>{t.label}</button> })}
           </nav>
-          <button onClick={logout} className="mt-4 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[#DC2626] hover:bg-[#FEECEC]"><LogOut size={16}/> Log out</button>
+          <button onClick={handleLogout} className="mt-4 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[13px] font-medium text-[#DC2626] hover:bg-[#FEECEC]"><LogOut size={16}/> Log out</button>
         </Card>
 
         <div className="xl:col-span-9 space-y-4">

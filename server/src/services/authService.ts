@@ -1,91 +1,130 @@
-import bcrypt from 'bcryptjs';
 import type { Response } from 'express';
 import { AppError } from '../middleware/errorHandler.js';
+import { invalidateSessionCache, invalidateUserCache } from '../middleware/authCache.js';
 import { logActivity } from '../middleware/activity.js';
 import { prisma } from '../config/prisma.js';
-import { env } from '../config/env.js';
+import { cookiesSecure } from '../config/env.js';
 import {
+  ACCESS_COOKIE,
+  ACCESS_TTL_MS,
+  REFRESH_COOKIE,
+  REFRESH_TTL_DAYS,
+  SESSION_TTL_DAYS,
   createSession,
+  generateResetToken,
   hashToken,
+  verifyRefreshToken,
   rotateRefreshToken,
-  signPasswordResetToken,
-  verifyPasswordResetToken,
   type SessionMeta,
 } from '../utils/tokens.js';
-import { loginSchema, registerSchema, resetPasswordSchema, changePasswordSchema } from '../validators/auth.js';
+import { DUMMY_PASSWORD_HASH, hashPassword, verifyPassword } from '../utils/password.js';
+import { sendPasswordResetEmail } from './email.js';
 import type { z } from 'zod';
+import type {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  resetPasswordSchema,
+} from '../validators/auth.js';
 
-export const REFRESH_COOKIE = 'lifeos_refresh';
+const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
+const GENERIC_RESET_RESPONSE = {
+  success: true,
+  message: 'If an account exists for that email, a password reset link has been sent.',
+};
 
-export function setRefreshCookie(res: Response, token: string): void {
-  res.cookie(REFRESH_COOKIE, token, {
+export function setAuthCookies(res: Response, accessToken: string, refreshToken: string, rememberMe: boolean): void {
+  const cookieOptions = {
     httpOnly: true,
-    sameSite: 'lax',
-    secure: env.NODE_ENV === 'production',
+    secure: cookiesSecure,
+    sameSite: 'lax' as const,
     path: '/',
-    maxAge: 30 * 24 * 60 * 60 * 1000,
+  };
+  res.cookie(ACCESS_COOKIE, accessToken, { ...cookieOptions, maxAge: ACCESS_TTL_MS });
+  res.cookie(REFRESH_COOKIE, refreshToken, {
+    ...cookieOptions,
+    maxAge: (rememberMe ? REFRESH_TTL_DAYS : SESSION_TTL_DAYS) * 24 * 60 * 60 * 1000,
   });
 }
 
-export function clearRefreshCookie(res: Response): void {
-  res.clearCookie(REFRESH_COOKIE, { path: '/', httpOnly: true, sameSite: 'lax' });
+export function clearAuthCookies(res: Response): void {
+  const options = { httpOnly: true, secure: cookiesSecure, sameSite: 'lax' as const, path: '/' };
+  res.clearCookie(ACCESS_COOKIE, options);
+  res.clearCookie(REFRESH_COOKIE, options);
 }
 
 export function publicUser(user: { id: string; email: string; role: string }) {
   return { id: user.id, email: user.email, role: user.role };
 }
 
-export async function register(input: z.infer<typeof registerSchema>, meta: SessionMeta = {}) {
-  const existing = await prisma.user.findUnique({ where: { email: input.email } });
+export async function register(input: z.infer<typeof registerSchema>) {
+  const existing = await prisma.user.findUnique({ where: { email: input.email }, select: { id: true } });
   if (existing) {
     throw new AppError(409, 'An account with this email already exists', 'EMAIL_EXISTS');
   }
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
-  const user = await prisma.user.create({
-    data: {
-      email: input.email,
-      passwordHash,
-      profile: { create: { fullName: input.fullName } },
-      setting: { create: {} },
-    },
-    select: { id: true, email: true, role: true },
-  });
+  const passwordHash = await hashPassword(input.password);
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: {
+        email: input.email,
+        passwordHash,
+        profile: { create: { fullName: input.fullName } },
+        setting: { create: {} },
+      },
+      select: { id: true, email: true, role: true },
+    });
+  } catch (err) {
+    if (err && typeof err === 'object' && 'code' in err && err.code === 'P2002') {
+      throw new AppError(409, 'An account with this email already exists', 'EMAIL_EXISTS');
+    }
+    throw err;
+  }
 
   logActivity(user.id, 'REGISTER', 'User', user.id);
-  return createSession(user.id, user.email, user.role, false, meta);
+  return {
+    success: true,
+    message: 'Account created successfully. Please sign in.',
+    user: publicUser(user),
+  };
 }
 
 export async function login(input: z.infer<typeof loginSchema>, meta: SessionMeta = {}) {
   const user = await prisma.user.findUnique({
     where: { email: input.email },
-    select: { id: true, email: true, role: true, isActive: true, passwordHash: true },
+    select: { id: true, email: true, role: true, isActive: true, passwordHash: true, tokenVersion: true },
   });
-  if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+
+  const valid = await verifyPassword(input.password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!user || !valid || !user.isActive) {
     throw new AppError(401, 'Invalid email or password', 'INVALID_CREDENTIALS');
-  }
-  if (!user.isActive) {
-    throw new AppError(403, 'Account is disabled', 'ACCOUNT_DISABLED');
   }
 
   logActivity(user.id, 'LOGIN', 'User', user.id);
-  return createSession(user.id, user.email, user.role, input.rememberMe ?? false, meta);
+  return createSession(user.id, user.email, user.tokenVersion, input.rememberMe ?? false, meta);
 }
 
 export async function refreshSession(token: string | undefined, meta: SessionMeta = {}) {
   if (!token) {
-    throw new AppError(401, 'Refresh token required', 'MISSING_REFRESH_TOKEN');
+    throw new AppError(401, 'Session expired', 'SESSION_EXPIRED');
   }
   return rotateRefreshToken(token, meta);
 }
 
 export async function logout(token: string | undefined): Promise<void> {
   if (!token) return;
-  const hash = hashToken(token);
-  await prisma.session.updateMany({
-    where: { refreshTokenHash: hash, revokedAt: null },
+  let sid: string | undefined;
+  try {
+    sid = verifyRefreshToken(token).sid;
+  } catch {
+    return;
+  }
+  const result = await prisma.session.updateMany({
+    where: { id: sid, refreshTokenHash: hashToken(token), revokedAt: null },
     data: { revokedAt: new Date() },
   });
+  if (result.count > 0) invalidateSessionCache(sid);
 }
 
 export async function getMe(userId: string) {
@@ -99,42 +138,81 @@ export async function getMe(userId: string) {
       setting: true,
     },
   });
-  if (!user) throw new AppError(404, 'User not found', 'NOT_FOUND');
-  const { id, email, role, profile, setting } = user;
-  return { user: { id, email, role, profile, setting } };
+  if (!user) throw new AppError(401, 'Session expired', 'SESSION_EXPIRED');
+  return { user };
 }
 
 export async function forgotPassword(email: string) {
   const user = await prisma.user.findUnique({ where: { email }, select: { id: true } });
-  const resetToken = user ? signPasswordResetToken(user.id) : undefined;
-  return { success: true, ...(resetToken ? { resetToken } : {}) };
+  if (user) {
+    const token = generateResetToken();
+    const tokenHash = hashToken(token);
+    const expiresAt = new Date(Date.now() + RESET_TOKEN_TTL_MS);
+    await prisma.$transaction([
+      prisma.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      prisma.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt },
+      }),
+    ]);
+    await sendPasswordResetEmail(email, token);
+  }
+  return GENERIC_RESET_RESPONSE;
 }
 
 export async function resetPassword(input: z.infer<typeof resetPasswordSchema>) {
-  const payload = verifyPasswordResetToken(input.token);
-  const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-  if (!user) throw new AppError(404, 'User not found', 'NOT_FOUND');
+  const tokenHash = hashToken(input.token);
+  const record = await prisma.passwordResetToken.findUnique({
+    where: { tokenHash },
+    select: { id: true, userId: true, expiresAt: true, usedAt: true },
+  });
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  if (!record || record.usedAt || record.expiresAt < new Date()) {
+    throw new AppError(400, 'Invalid or expired reset link', 'INVALID_RESET_TOKEN');
+  }
+
+  const passwordHash = await hashPassword(input.password);
+  const now = new Date();
   await prisma.$transaction([
-    prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+    prisma.user.update({
+      where: { id: record.userId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    }),
     prisma.session.updateMany({
-      where: { userId: user.id, revokedAt: null },
-      data: { revokedAt: new Date() },
+      where: { userId: record.userId, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+    prisma.passwordResetToken.updateMany({
+      where: { userId: record.userId, usedAt: null },
+      data: { usedAt: now },
     }),
   ]);
-  logActivity(user.id, 'RESET_PASSWORD', 'User', user.id);
-  return { success: true };
+  invalidateUserCache(record.userId);
+  logActivity(record.userId, 'RESET_PASSWORD', 'User', record.userId);
+  return { success: true, message: 'Password updated. Please sign in.' };
 }
 
 export async function changePassword(userId: string, input: z.infer<typeof changePasswordSchema>) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (!user) throw new AppError(404, 'User not found', 'NOT_FOUND');
-  if (!(await bcrypt.compare(input.currentPassword, user.passwordHash))) {
+  if (!user) throw new AppError(401, 'Session expired', 'SESSION_EXPIRED');
+  if (!(await verifyPassword(input.currentPassword, user.passwordHash))) {
     throw new AppError(400, 'Current password is incorrect', 'INVALID_PASSWORD');
   }
-  const passwordHash = await bcrypt.hash(input.newPassword, 10);
-  await prisma.user.update({ where: { id: userId }, data: { passwordHash } });
+  const passwordHash = await hashPassword(input.newPassword);
+  const now = new Date();
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash, tokenVersion: { increment: 1 } },
+    }),
+    prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: now },
+    }),
+  ]);
+  invalidateUserCache(userId);
   logActivity(userId, 'CHANGE_PASSWORD', 'User', userId);
-  return { success: true };
+  return { success: true, message: 'Password changed. Please sign in again.' };
 }

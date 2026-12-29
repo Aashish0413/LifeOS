@@ -1,35 +1,47 @@
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Eye, EyeOff, ArrowRight, CheckCircle2, Sparkles } from 'lucide-react'
+import { Eye, EyeOff, ArrowRight, CheckCircle2, Sparkles, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../components/ui'
 import { useAuthStore } from '../../store/useAuthStore'
 import { errorMessage } from '../../services/api'
 
 const loginSchema = z.object({
-  email: z.string().email('Enter a valid email address'),
+  email: z.string().trim().email('Enter a valid email address'),
   password: z.string().min(1, 'Password is required'),
   rememberMe: z.boolean(),
 })
 type LoginInput = z.infer<typeof loginSchema>
 
+interface LoginState {
+  from?: { pathname?: string; search?: string }
+  registered?: boolean
+  reset?: boolean
+  expired?: boolean
+}
+
 export function LoginPage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const state = (location.state ?? {}) as LoginState
   const login = useAuthStore((s) => s.login)
   const [showPassword, setShowPassword] = useState(false)
-  const { register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<LoginInput>({
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginInput>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: 'demo@lifeos.app', password: 'LifeOS2026!', rememberMe: true },
+    defaultValues: { email: '', password: '', rememberMe: false },
   })
 
   const onSubmit = async (data: LoginInput) => {
     try {
       await login(data.email, data.password, data.rememberMe)
+      const target = state.from?.pathname && state.from.pathname !== '/login'
+        ? `${state.from.pathname}${state.from.search ?? ''}`
+        : '/dashboard'
       toast.success('Welcome back to LifeOS')
-      navigate('/dashboard', { replace: true })
+      navigate(target, { replace: true })
     } catch (e) {
       toast.error(errorMessage(e))
     }
@@ -72,16 +84,32 @@ export function LoginPage() {
           <h2 className="text-[28px] font-extrabold tracking-[-0.03em] text-[var(--ink)]">Welcome Back</h2>
           <p className="mt-2 text-sm text-[var(--muted)]">Sign in to your personal workspace</p>
 
-          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4">
+          {state.registered && (
+            <div role="status" className="mt-5 rounded-xl border border-[#CDE7D9] bg-[#F0F8F3] px-4 py-3 text-xs font-medium text-[#075B43]">
+              Account created successfully. Sign in to continue.
+            </div>
+          )}
+          {state.reset && (
+            <div role="status" className="mt-5 rounded-xl border border-[#CDE7D9] bg-[#F0F8F3] px-4 py-3 text-xs font-medium text-[#075B43]">
+              Your password has been updated. Sign in with your new password.
+            </div>
+          )}
+          {(state.expired || new URLSearchParams(location.search).get('reason') === 'expired') && (
+            <div role="alert" className="mt-5 flex items-start gap-2 rounded-xl border border-[#F3D6A4] bg-[#FFF8EC] px-4 py-3 text-xs font-medium text-[#9A5B00]">
+              <ShieldAlert size={15} className="mt-0.5 shrink-0" /> Your session expired. Please sign in again.
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit(onSubmit)} className="mt-8 space-y-4" noValidate>
             <div>
-              <label className="label">Email address</label>
-              <input type="email" {...register('email')} placeholder="you@example.com" className="input" autoComplete="email" />
+              <label htmlFor="login-email" className="label">Email address</label>
+              <input id="login-email" type="email" {...register('email')} placeholder="you@example.com" className="input" autoComplete="email" />
               {errors.email && <p className="mt-1 text-[11px] text-[#DC2626]">{errors.email.message}</p>}
             </div>
             <div>
-              <label className="label">Password</label>
+              <label htmlFor="login-password" className="label">Password</label>
               <div className="relative">
-                <input type={showPassword ? 'text' : 'password'} {...register('password')} placeholder="Enter your password" className="input pr-10" autoComplete="current-password" />
+                <input id="login-password" type={showPassword ? 'text' : 'password'} {...register('password')} placeholder="Enter your password" className="input pr-10" autoComplete="current-password" />
                 <button type="button" onClick={() => setShowPassword((v) => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--muted)]" aria-label={showPassword ? 'Hide password' : 'Show password'}>
                   {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
@@ -99,12 +127,6 @@ export function LoginPage() {
               Sign in <ArrowRight size={15} />
             </Button>
           </form>
-
-          <div className="mt-6 rounded-xl border border-[#CDE7D9] bg-[#F0F8F3] p-3.5 text-xs text-[#075B43]">
-            <p className="font-semibold">Demo account</p>
-            <p className="mt-0.5 text-[#4B7060]">demo@lifeos.app · LifeOS2026!</p>
-            <button type="button" onClick={() => { setValue('email', 'demo@lifeos.app'); setValue('password', 'LifeOS2026!') }} className="mt-1.5 text-[11px] font-bold underline">Use demo credentials</button>
-          </div>
 
           <p className="mt-6 text-center text-xs text-[var(--muted)]">
             New to LifeOS? <Link to="/register" className="font-semibold text-[#075B43] hover:underline">Create an account</Link>

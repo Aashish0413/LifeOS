@@ -47,7 +47,7 @@ function pseudo(seed: number): number {
 
 async function main() {
   const email = 'demo@lifeos.app';
-  const passwordHash = await bcrypt.hash('LifeOS2026!', 10);
+  const passwordHash = await bcrypt.hash('LifeOS2026!', 12);
 
   await prisma.user.deleteMany({ where: { email } });
 
